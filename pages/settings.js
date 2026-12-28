@@ -73,7 +73,8 @@ async function draw() {
     line("Restore from a file", "Adds the bookmarks, sets the settings and opens the tabs. Nothing of yours is removed.", button("Choose a file", () => send("choose", { item: "restore" }))));
 
   part("System", toggle(s, "sleepTabs", "Let unused tabs sleep", "Frees the memory of tabs you have not looked at for 20 minutes. They load again when you open them."),
-    line(`AsheronWeb ${s.version}`, s.engine));
+    s.portable ? toggle(s, "updates", "Tell me about new versions", "Asks GitHub once a day which version is the newest. Nothing about you is sent.") : null,
+    line(`AsheronWeb ${s.version}`, s.engine, ...(s.update ? [make("a", { href: "https://github.com/godspeed-dynamics/AsheronWeb/releases/latest", textContent: `Get ${s.update}` })] : [])));
   const y = scrollY;
   $("main").replaceWith(main);
   scrollTo(0, y);

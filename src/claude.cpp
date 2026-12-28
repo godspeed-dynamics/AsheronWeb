@@ -1,6 +1,6 @@
 #include "claude.h"
+#include "portable.h"
 #include <QBuffer>
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -97,7 +97,7 @@ bool Claude::start()
     });
 
     const QJsonObject tools{{u"mcpServers"_s, QJsonObject{{u"browser"_s, QJsonObject{{u"type"_s, u"stdio"_s},
-        {u"command"_s, QCoreApplication::applicationFilePath()}, {u"args"_s, QJsonArray{u"--claude-tools"_s, socket}}}}}}};
+        {u"command"_s, Portable::run()}, {u"args"_s, QJsonArray{u"--claude-tools"_s, socket}}}}}}};
     auto *p = new QProcess(this);
     m_process = p;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -299,7 +299,7 @@ void Claude::signIn(bool console)
             checkAccount();
     });
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(u"BROWSER"_s, QCoreApplication::applicationFilePath()); // the page opens here, not in another browser
+    env.insert(u"BROWSER"_s, Portable::run()); // the page opens here, not in another browser
     m_login->setProcessEnvironment(env);
     m_login->setChildProcessModifier(leaveWithUs);
     m_login->setStandardInputFile(QProcess::nullDevice());

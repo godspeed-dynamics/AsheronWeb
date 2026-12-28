@@ -7,7 +7,23 @@ look of its own. Made for and tried on Arch Linux with Hyprland.
 It can have Claude in a side panel. That runs Claude Code, which you install yourself, and everybody signs in with their own Claude account.
 AsheronWeb is not made, endorsed or supported by Anthropic. The browser works without Claude too.
 
-## Install
+## Download
+
+[**AsheronWeb-x86_64.AppImage**](https://github.com/godspeed-dynamics/AsheronWeb/releases/latest/download/AsheronWeb-x86_64.AppImage), for 64-bit
+(Intel or AMD) Linux. One file with everything in it; nothing to build or install.
+
+1. Put it where it can stay, such as a folder `Applications` in your home folder.
+2. Allow it to run: right-click > Properties > "Executable as program". Or: `chmod +x AsheronWeb-x86_64.AppImage`
+3. Open it. It adds itself to the Start menu.
+
+Tried on Ubuntu 22.04 and 24.04, Debian 12, Fedora 43 and Arch Linux. On Ubuntu 23.10 and later it asks for your password once: Ubuntu does not
+let unknown programs use the sandbox that keeps websites away from your files. AsheronWeb does not run without that sandbox.
+
+**Updates:** it tells you when there is a new version. Put the new file in the place of the old one. Do this soon, as new versions also fix
+security problems. **Remove:** delete the file, `~/.local/share/applications/dev.asheron.Web*.desktop` and, on Ubuntu, `/etc/apparmor.d/asheronweb`.
+Your bookmarks and history are in `~/.local/share/asheronweb`, `~/.config/asheronweb` and `~/.cache/asheronweb`.
+
+## Build it yourself
 
 On Arch Linux:
 
@@ -78,6 +94,10 @@ Brave Search is the default. `asheron://search` is the browser's own engine, to 
 | `src/shield.cpp`, `shield/` | Ad blocking: EasyList and EasyPrivacy in Brave's Rust engine |
 | `src/store.cpp` | History, bookmarks and session, in `~/.local/share/asheronweb/asheronweb.db` |
 | `legacy-webkit/` | The first version (Rust, WebKitGTK), from when this was called Carrier; not used |
+
+`packaging/appimage.sh` makes the ready-made download; `packaging/bundle.py` collects its parts and `packaging/AppRun` starts it. For a release,
+raise the version in `CMakeLists.txt` and push a tag such as `v0.3.0`: GitHub builds it, tries it on Ubuntu and makes a draft release. The licences
+and sources of the parts are in the file itself (`--appimage-extract`, then `squashfs-root/licenses`).
 
 Tests: `build/test_core`, and `cargo test` in `shield/`. `asheronweb --profile FOLDER` keeps everything in FOLDER, for trying changes.
 Messages go to the journal when AsheronWeb is not started from a terminal.

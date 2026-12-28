@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the ready-made download. It brings its own system libraries, down to the C library and its loader, so it does not matter how
+# old the ones of this PC are. Nothing is put in LD_LIBRARY_PATH: programs started from the browser must not get these.
+HERE=$(dirname "$(readlink -f "$0")")
+export ASHERONWEB_RUN="$HERE/AppRun" ASHERONWEB_FILE="${APPIMAGE:-$HERE/AppRun}"
+unset QT_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH QTWEBENGINEPROCESS_PATH
+for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do [ -d "$d" ] && HOST=$d && break; done    # /usr/lib is 32-bit on some
+# libgbm belongs to the graphics driver, so the one of this PC is used; ours is for a PC that has none. The video libraries are ours,
+# as older ones lack what we need, but they have to be told where the drivers of this PC are.
+L="$HERE/lib"
+[ -e "$HOST/libgbm.so.1" ] || L="$L:$HERE/lib/gbm"
+export ASHERONWEB_LIBS="$L:$HOST" LIBVA_DRIVERS_PATH="${LIBVA_DRIVERS_PATH:-$HOST/dri}" VDPAU_DRIVER_PATH="${VDPAU_DRIVER_PATH:-$HOST/vdpau}"
+exec "$HERE/lib/ld-linux-x86-64.so.2" --library-path "$ASHERONWEB_LIBS" --argv0 asheronweb "$HERE/bin/asheronweb" "$@"

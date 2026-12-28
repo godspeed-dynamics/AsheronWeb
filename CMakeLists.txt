@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(asheronweb VERSION 0.2.0 LANGUAGES CXX)
+project(asheronweb VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +19,7 @@ add_custom_target(shield_build
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/shield BYPRODUCTS ${SHIELD_LIB} USES_TERMINAL)
 
 add_library(core STATIC
-    src/apps.cpp src/apps.h src/backup.cpp src/backup.h src/claude.cpp src/claude.h
+    src/apps.cpp src/portable.cpp src/apps.h src/backup.cpp src/backup.h src/claude.cpp src/claude.h
     src/core.cpp src/core.h src/finder.cpp src/finder.h src/nav.cpp src/nav.h src/pages.cpp src/pages.h
     src/shield.cpp src/shield.h src/store.cpp src/store.h src/theme.cpp src/theme.h
     src/translator.cpp src/translator.h src/vault.cpp src/vault.h)
@@ -38,7 +38,7 @@ qt_add_executable(asheronweb src/main.cpp)
 qt_add_qml_module(asheronweb URI AsheronWeb QML_FILES ${QML_FILES} NO_PLUGIN)
 file(GLOB PAGE_FILES CONFIGURE_DEPENDS pages/*)
 qt_add_resources(asheronweb pages PREFIX /pages BASE pages FILES ${PAGE_FILES})
-qt_add_resources(asheronweb icon PREFIX / BASE packaging FILES packaging/dev.asheron.Web.svg)
+qt_add_resources(asheronweb icon PREFIX / BASE packaging FILES packaging/dev.asheron.Web.svg packaging/dev.asheron.Web.desktop.in)
 file(GLOB CLAUDE_FILES CONFIGURE_DEPENDS claude/*)
 qt_add_resources(asheronweb claude PREFIX /claude BASE claude FILES ${CLAUDE_FILES})
 file(GLOB SEARCH_FILES CONFIGURE_DEPENDS search/*)

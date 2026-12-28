@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "portable.h"
 #include "apps.h"
 #include "backup.h"
 #include "core.h"
@@ -127,7 +128,7 @@ QVariant Pages::ask(const QString &what, const QUrl &url) const
             {u"unshielded"_s, store->sites(u"unshielded"_s)}, {u"popupSites"_s, store->sites(u"popups"_s)}, {u"shieldReady"_s, m_core->shield()->ready()},
             {u"languages"_s, languages}, {u"apps"_s, m_core->apps()->list()}, {u"backups"_s, m_core->backup()->list()}, {u"backupFolder"_s, m_core->backup()->folder()},
             {u"neverSave"_s, store->sites(u"nopasswords"_s)}, {u"ownSearch"_s, Core::OWN_SEARCH}, {u"searchVersion"_s, Finder::installed().left(10)}, {u"chats"_s, store->chats().size()},
-            {u"import"_s, Core::importable()}, {u"isDefault"_s, m_core->isDefaultBrowser()}, {u"version"_s, Core::version()},
+            {u"import"_s, Core::importable()}, {u"isDefault"_s, m_core->isDefaultBrowser()}, {u"version"_s, Core::version()}, {u"portable"_s, Portable::on()}, {u"update"_s, m_core->update()},
             {u"engine"_s, u"Qt WebEngine %1, Chromium %2 with security fixes up to %3"_s.arg(QString::fromLatin1(qWebEngineVersion()),
                 QString::fromLatin1(qWebEngineChromiumVersion()), QString::fromLatin1(qWebEngineChromiumSecurityPatchVersion()))}};
     }

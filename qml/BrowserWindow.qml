@@ -312,6 +312,16 @@ ApplicationWindow {
         PlateButton { visible: parent.parent.parent.t !== null && parent.parent.parent.t.state !== "failed"; text: "Show the original"; onClicked: win.currentTab.dropTranslation(true) }
     }
 
+    Notice {
+        property string seen
+        visible: Core.update !== "" && seen !== Core.update && !win.bare && !win.isPrivate && !win.isApp && !(win.currentTab && (win.currentTab.offer || win.currentTab.translation))
+        anchors { right: pages.right; rightMargin: 18 } y: 12
+        title: "AsheronWeb " + Core.update + " is ready"
+        text: "Download it and put it in the place of the old file. New versions also keep you safe from bad websites."
+        onClosed: seen = Core.update
+        PlateButton { main: true; text: "Get it"; onClicked: { parent.parent.parent.seen = Core.update; win.newTab("https://github.com/godspeed-dynamics/AsheronWeb/releases/latest", { front: true }) } }
+    }
+
     // find on the page
     Rectangle {
         id: find

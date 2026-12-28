@@ -23,6 +23,7 @@ struct Folders { QString config, data, cache, menu, backups, profile; }; // menu
 class Core : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString update READ update NOTIFY updateChanged) // the number of a newer version, or empty
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
     Q_PROPERTY(QQuickWebEngineProfile *profile READ profile CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -31,6 +32,9 @@ public:
     ~Core() override;
 
     QVariantMap settings() const { return m_settings; }
+    QString update() const { return m_update; }
+    void lookForUpdate();
+    static QString newer(const QString &tag, const QString &than); // empty if it is not
     Q_INVOKABLE bool set(const QString &key, const QVariant &value); // false for an unknown key or a wrong kind of value
     QQuickWebEngineProfile *profile() const { return m_profile; }
     Q_INVOKABLE QQuickWebEngineProfile *privateProfile();
@@ -92,6 +96,7 @@ signals:
     void choose(const QString &what); // downloads, backups (folders), restore, passwords (files), asked by the settings page
     void restored(const QVariantList &windows);
     void notice(const QString &text);
+    void updateChanged();
 
 private:
     void prepare(QQuickWebEngineProfile *profile, bool isPrivate);
@@ -108,5 +113,6 @@ private:
     QQuickWebEngineProfile *m_profile = nullptr;
     QPointer<QQuickWebEngineProfile> m_private;
     QNetworkAccessManager m_net;
+    QString m_update;
     QPointer<QNetworkReply> m_asking;
 };

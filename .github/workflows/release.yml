@@ -1,0 +1,54 @@
+# Makes the ready-made download from the source in this repository, tries it on Ubuntu, and puts it in a draft release.
+# Start it with a tag such as v0.3.0. Build a new version when Arch Linux has a new qt6-webengine: that has the security fixes.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 45
+    steps:
+      - name: Packages
+        run: |
+          sed -i '/^NoExtract/d' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git cmake ninja rust python fontconfig qt6-webengine qt6-webchannel qt6-wayland libsecret ttf-material-symbols-variable nss libxss pciutils
+      - uses: actions/checkout@v4
+      - name: The tag is the version in CMakeLists.txt
+        if: github.ref_type == 'tag'
+        run: grep -q "project(asheronweb VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+      - run: packaging/appimage.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: AsheronWeb, path: dist/*, compression-level: 0, if-no-files-found: error }
+  try:
+    needs: build
+    runs-on: ${{ matrix.system }}
+    strategy: { matrix: { system: [ubuntu-22.04, ubuntu-24.04] } }
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: AsheronWeb }
+      - name: It starts and shows a page
+        run: |
+          sudo apt-get -qq update; sudo apt-get -qq install -y xvfb xdotool libegl1 libgl1-mesa-dri libgbm1 >/dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sha256sum -c AsheronWeb-x86_64.AppImage.sha256
+          chmod +x AsheronWeb-x86_64.AppImage
+          export QT_FORCE_STDERR_LOGGING=1
+          echo '<title>It works</title>' > page.html
+          xvfb-run -a sh -c './AsheronWeb-x86_64.AppImage "$PWD/page.html" > log 2>&1 & for i in $(seq 30); do sleep 1; xdotool search --name "It works" && exit 0; done; cat log; exit 1'
+  release:
+    if: github.ref_type == 'tag'
+    needs: try
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: AsheronWeb }
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "AsheronWeb ${GITHUB_REF_NAME#v}" --notes "Ready-made download for 64-bit Linux." AsheronWeb-x86_64.AppImage AsheronWeb-x86_64.AppImage.sha256
+        env: { GH_TOKEN: '${{ github.token }}' }

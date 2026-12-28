@@ -1,6 +1,6 @@
 #include "apps.h"
 #include "nav.h"
-#include <QCoreApplication>
+#include "portable.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QImage>
@@ -21,7 +21,7 @@ QString Apps::id(const QUrl &url)
 }
 
 // Quoted for the Exec line: https://specifications.freedesktop.org/desktop-entry-spec/latest/exec-variables.html
-static QString quoted(QString s)
+QString Apps::quoted(QString s)
 {
     s.replace(u'\\', u"\\\\"_s).replace(u'"', u"\\\""_s).replace(u'`', u"\\`"_s).replace(u'$', u"\\$"_s);
     return u'"' + s.replace(u'\\', u"\\\\"_s).replace(u'%', u"%%"_s) + u'"';
@@ -99,7 +99,7 @@ void Apps::add(const QUrl &url, const QString &name, const QStringList &icons, s
         if (!image.isNull() && image.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(file))
             icon = file;
         QSaveFile f(m_menu + u'/' + id(url) + u".desktop"_s);
-        const QByteArray text = entry(url, name, icon, QCoreApplication::applicationFilePath(), m_profile);
+        const QByteArray text = entry(url, name, icon, Portable::file(), m_profile);
         then(f.open(QIODevice::WriteOnly) && f.write(text) == text.size() && f.commit());
     });
 }

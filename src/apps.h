@@ -12,6 +12,7 @@ class Apps : public QObject
 public:
     Apps(const QString &menu, const QString &data, const QString &profile, QObject *parent = nullptr);
     static QString id(const QUrl &url);
+    static QString quoted(QString s); // for the Exec line of a desktop entry
     static QByteArray entry(const QUrl &url, const QString &name, const QString &icon, const QString &program, const QString &profile);
     QVariantList list() const; // id, name, url
     void add(const QUrl &url, const QString &name, const QStringList &icons, std::function<void(bool)> then);

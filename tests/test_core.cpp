@@ -5,6 +5,7 @@
 #include "theme.h"
 #include "translator.h"
 #include "vault.h"
+#include "portable.h"
 #include "apps.h"
 #include <QTemporaryDir>
 #include <QtTest>
@@ -159,6 +160,24 @@ private slots:
         QCOMPARE(next, 400);
         QVERIFY(Translator::parts({}).isEmpty());
         QCOMPARE(Translator::parts({QString(99999, u'a')}).size(), 1);
+    }
+
+    void readyMade()
+    {
+        QCOMPARE(Core::newer(u"v0.10.0"_s, u"0.9.3"_s), u"0.10.0"_s);
+        QVERIFY(Core::newer(u"v0.3.0"_s, u"0.3.0"_s).isEmpty() && Core::newer(u"v0.2.9"_s, u"0.3.0"_s).isEmpty() && Core::newer({}, u"0.3.0"_s).isEmpty());
+        QVERIFY(Portable::profile(u"/home/me/My apps/AsheronWeb-x86_64.AppImage"_s).contains(u"profile asheronweb \"/home/me/My apps/AsheronWeb-x86_64.AppImage\" flags=(unconfined) {"_s));
+        for (const QString &bad : {u"/a\"b"_s, u"/a*"_s, u"/a\nb"_s, u"/{a,b}"_s, u"/@{HOME}/x"_s, u"relative"_s})
+            QVERIFY(Portable::profile(bad).isEmpty());
+        QTemporaryDir d;
+        QVERIFY(!Portable::on());
+        Portable::settle(d.path(), d.path());
+        QVERIFY(QDir(d.path()).isEmpty());
+        qputenv("ASHERONWEB_RUN", "/tmp/.mount_x/AppRun");
+        qputenv("ASHERONWEB_FILE", "/home/me/My apps/A 100%.AppImage");
+        QCOMPARE(Portable::run(), u"/tmp/.mount_x/AppRun"_s);
+        qunsetenv("ASHERONWEB_RUN");
+        qunsetenv("ASHERONWEB_FILE");
     }
 
     void ownSearch()

@@ -1,4 +1,6 @@
 #include "core.h"
+#include "portable.h"
+#include <QVersionNumber>
 #include "apps.h"
 #include "backup.h"
 #include "finder.h"
@@ -56,6 +58,7 @@ static QVariantMap defaults()
         {u"passwords"_s, true},      // offer to save and fill in logins
         {u"translateTo"_s, QLocale::languageToString(QLocale::system().language() == QLocale::C ? QLocale::English : QLocale::system().language())},
         {u"backup"_s, true},
+        {u"updates"_s, true},        // look for a newer ready-made download; a normal install never does
         {u"backupFolder"_s, QString()}, // empty = Documents/AsheronWeb backups
         {u"sleepTabs"_s, true},      // free the memory of tabs not used for a while
         {u"forceDark"_s, false},
@@ -264,6 +267,31 @@ void Core::floatMini() const
     QProcess p;
     p.start(u"hyprctl"_s, {u"--batch"_s, rules.join(u" ; "_s)});
     p.waitForFinished(1000);
+}
+
+void Core::lookForUpdate()
+{
+    if (!Portable::on() || !m_settings[u"updates"_s].toBool() || !qEnvironmentVariableIsEmpty("ASHERONWEB_OFFLINE"))
+        return;
+    QNetworkRequest request(QUrl(u"https://api.github.com/repos/godspeed-dynamics/AsheronWeb/releases/latest"_s));
+    request.setHeader(QNetworkRequest::UserAgentHeader, u"AsheronWeb"_s);
+    request.setTransferTimeout(15000);
+    QNetworkReply *reply = m_net.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        const QString tag = QJsonDocument::fromJson(reply->readAll())[u"tag_name"_s].toString();
+        const QString found = newer(tag, version());
+        if (!found.isEmpty() && found != m_update) {
+            m_update = found;
+            emit updateChanged();
+        }
+    });
+}
+
+QString Core::newer(const QString &tag, const QString &than)
+{
+    const QVersionNumber v = QVersionNumber::fromString(tag.startsWith(u'v') ? tag.mid(1) : tag);
+    return v > QVersionNumber::fromString(than) ? v.toString() : QString();
 }
 
 void Core::dress(const QUrl &app) const { QGuiApplication::setDesktopFileName(app.isEmpty() ? u"dev.asheron.Web"_s : Apps::id(app)); }
