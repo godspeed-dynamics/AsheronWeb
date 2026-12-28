@@ -18,7 +18,7 @@ add_custom_target(shield_build
 
 add_library(core STATIC
     src/claude.cpp src/claude.h
-    src/core.cpp src/core.h src/nav.cpp src/nav.h src/pages.cpp src/pages.h
+    src/core.cpp src/core.h src/finder.cpp src/finder.h src/nav.cpp src/nav.h src/pages.cpp src/pages.h
     src/shield.cpp src/shield.h src/store.cpp src/store.h src/theme.cpp src/theme.h)
 target_compile_definitions(core PUBLIC ASHERONWEB_VERSION="${PROJECT_VERSION}")
 target_compile_options(core PRIVATE -Wall -Wextra)
@@ -38,6 +38,8 @@ qt_add_resources(asheronweb pages PREFIX /pages BASE pages FILES ${PAGE_FILES})
 qt_add_resources(asheronweb icon PREFIX / BASE packaging FILES packaging/dev.asheron.Web.svg)
 file(GLOB CLAUDE_FILES CONFIGURE_DEPENDS claude/*)
 qt_add_resources(asheronweb claude PREFIX /claude BASE claude FILES ${CLAUDE_FILES})
+file(GLOB SEARCH_FILES CONFIGURE_DEPENDS search/*)
+qt_add_resources(asheronweb search PREFIX /search BASE search FILES ${SEARCH_FILES})
 target_link_libraries(asheronweb PRIVATE core Qt6::Quick Qt6::QuickControls2)
 
 include(GNUInstallDirs)

@@ -24,6 +24,7 @@ Store::Store(const QString &file, QObject *parent)
              "CREATE INDEX IF NOT EXISTS history_last ON history (last)",
              "CREATE TABLE IF NOT EXISTS bookmarks (url TEXT PRIMARY KEY, title TEXT NOT NULL)",
              "CREATE TABLE IF NOT EXISTS sites (key TEXT, item TEXT, value TEXT NOT NULL, PRIMARY KEY (key, item))",
+             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed INTEGER NOT NULL, lines TEXT NOT NULL)",
              "CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)"})
         run(QString::fromLatin1(sql));
     readBookmarks();
@@ -212,6 +213,37 @@ QStringList Store::sites(const QString &key) const
     while (q.next())
         list << q.value(0).toString();
     return list;
+}
+
+void Store::saveChat(const QString &id, const QString &title, const QVariantList &lines)
+{
+    if (id.isEmpty() || lines.isEmpty())
+        return;
+    run(u"INSERT INTO chats VALUES (?, ?, unixepoch(), ?) ON CONFLICT (id) DO UPDATE SET changed = unixepoch(), lines = excluded.lines"_s,
+        {id, title, QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(lines)).toJson(QJsonDocument::Compact))});
+    emit chatsChanged();
+}
+
+QVariantList Store::chats(int limit) const
+{
+    QVariantList list;
+    QSqlQuery q = run(u"SELECT id, title, changed FROM chats ORDER BY changed DESC, rowid DESC LIMIT ?"_s, {limit});
+    while (q.next())
+        list << QVariantMap{{u"id"_s, q.value(0).toString()}, {u"title"_s, q.value(1).toString()}, {u"changed"_s, q.value(2).toLongLong()}};
+    return list;
+}
+
+QVariantList Store::chat(const QString &id) const
+{
+    QSqlQuery q = run(u"SELECT lines FROM chats WHERE id = ?"_s, {id});
+    return q.next() ? QJsonDocument::fromJson(q.value(0).toString().toUtf8()).array().toVariantList() : QVariantList();
+}
+
+void Store::forgetChat(const QString &id)
+{
+    id.isEmpty() ? run(u"DELETE FROM chats"_s) : run(u"DELETE FROM chats WHERE id = ?"_s, {id});
+    run(u"PRAGMA wal_checkpoint(TRUNCATE)"_s); // also gone from the journal
+    emit chatsChanged();
 }
 
 void Store::saveSession(const QVariantList &windows)

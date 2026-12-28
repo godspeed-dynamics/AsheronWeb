@@ -1,0 +1,12 @@
+# What the search page asks. Engines that refuse programs (Google, Brave, Qwant, Startpage) are left out on purpose.
+use_default_settings:
+  engines:
+    keep_only: [bing, duckduckgo, mojeek, bing images, mojeek images, bing news, duckduckgo news, mojeek news, bing videos, duckduckgo videos, youtube]
+general: {debug: false}
+server: {secret_key: "not used: there is no server"}
+outgoing: {request_timeout: 5.0, max_request_timeout: 6.0}
+engines:
+  - {name: duckduckgo, weight: 3}
+  - {name: mojeek, disabled: false, inactive: false}
+  - {name: mojeek images, disabled: false, inactive: false}
+  - {name: mojeek news, disabled: false, inactive: false}

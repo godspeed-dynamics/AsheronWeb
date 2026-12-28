@@ -33,11 +33,18 @@ public:
     Q_INVOKABLE void setSite(const QString &key, const QString &item, const QVariant &value); // null forgets it
     QStringList sites(const QString &key) const;
 
+    // Chats with Claude: what was said, not the pages Claude read.
+    Q_INVOKABLE void saveChat(const QString &id, const QString &title, const QVariantList &lines);
+    Q_INVOKABLE QVariantList chats(int limit = 500) const; // id, title, changed; newest first
+    Q_INVOKABLE QVariantList chat(const QString &id) const;
+    Q_INVOKABLE void forgetChat(const QString &id); // empty: all
+
     Q_INVOKABLE void saveSession(const QVariantList &windows);
     Q_INVOKABLE QVariantList session() const;
 
 signals:
     void bookmarksChanged();
+    void chatsChanged();
 
 private:
     QSqlQuery run(const QString &sql, const QVariantList &values = {}) const;

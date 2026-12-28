@@ -1,4 +1,5 @@
 #include "core.h"
+#include "finder.h"
 #include "nav.h"
 #include "pages.h"
 #include "shield.h"
@@ -25,6 +26,8 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrlQuery>
+#include <QUuid>
+#include <QJSEngine>
 #include <QWebEngineCookieStore>
 #include <QWebEnginePermission>
 
@@ -32,10 +35,12 @@ using namespace Qt::StringLiterals;
 
 static const QString DESKTOP_FILE = u"dev.asheron.Web.desktop"_s;
 
+const QString Core::OWN_SEARCH = u"asheron://search/?q=%s"_s;
+
 static QVariantMap defaults()
 {
     return {
-        {u"search"_s, u"https://duckduckgo.com/?q=%s"_s},
+        {u"search"_s, Core::OWN_SEARCH},
         {u"home"_s, u"asheron://home"_s},
         {u"restore"_s, true},        // open last time's tabs
         {u"bookmarkBar"_s, true},
@@ -47,6 +52,7 @@ static QVariantMap defaults()
         {u"forceDark"_s, false},
         {u"claude"_s, true},         // the Claude panel
         {u"claudeModel"_s, u"opus"_s},
+        {u"claudeKeep"_s, true},     // chats, except in private windows
         {u"downloads"_s, QString()}, // empty = the system's download folder
     };
 }
@@ -54,6 +60,7 @@ static QVariantMap defaults()
 const QList<QPair<QString, QString>> &Core::searchEngines()
 {
     static const QList<QPair<QString, QString>> list{
+        {u"Asheron"_s, OWN_SEARCH},
         {u"DuckDuckGo"_s, u"https://duckduckgo.com/?q=%s"_s},
         {u"Google"_s, u"https://www.google.com/search?q=%s"_s},
         {u"Bing"_s, u"https://www.bing.com/search?q=%s"_s},
@@ -64,7 +71,7 @@ const QList<QPair<QString, QString>> &Core::searchEngines()
 }
 
 Core::Core(const Folders &folders, Store *store, Shield *shield, Theme *theme, QObject *parent)
-    : QObject(parent), m_folders(folders), m_store(store), m_shield(shield), m_theme(theme), m_settings(defaults())
+    : QObject(parent), m_folders(folders), m_store(store), m_shield(shield), m_theme(theme), m_finder(new Finder(folders.cache, this)), m_settings(defaults())
 {
     QFile file(folders.config + u"/config.json"_s);
     if (file.open(QIODevice::ReadOnly)) {
@@ -136,7 +143,7 @@ bool Core::set(const QString &key, const QVariant &value)
     const auto old = m_settings.constFind(key);
     if (old == m_settings.constEnd() || old->typeId() != value.typeId())
         return false;
-    if (key == u"search" && !(nav::isWeb(QUrl(value.toString())) && value.toString().contains(u"%s"_s)))
+    if (key == u"search" && value != OWN_SEARCH && !(nav::isWeb(QUrl(value.toString())) && value.toString().contains(u"%s"_s)))
         return false;
     if (key == u"claudeModel" && !QStringList{u"opus"_s, u"sonnet"_s, u"haiku"_s}.contains(value.toString()))
         return false;
@@ -172,6 +179,11 @@ QString Core::searchName() const
     return nav::host(QUrl(search));
 }
 
+void Core::find(const QString &words, QJSValue then)
+{
+    m_finder->find(words, u"general"_s, 1, [this, then](const QVariantMap &found) mutable { then.call({qjsEngine(this)->toScriptValue(found)}); });
+}
+
 void Core::fetchSuggestions(const QString &text)
 {
     if (m_asking)
@@ -199,6 +211,8 @@ void Core::fetchSuggestions(const QString &text)
         emit suggestions(text, found);
     });
 }
+
+QString Core::newId() const { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
 QString Core::iconFile(const QString &host) const
 {

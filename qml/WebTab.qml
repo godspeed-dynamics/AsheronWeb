@@ -32,12 +32,13 @@ Item {
     readonly property bool front: win.currentTab === tab
     readonly property string address: certificate ? String(certificate.url) : failure ? failure.url : wanted || String(view.url)
     readonly property string internal: { const m = /^asheron:\/\/([a-z]+)/.exec(address); return m ? m[1] : "" }
+    readonly property string searched: { const m = internal === "search" ? /[?&]q=([^&#]*)/.exec(address) : null; try { return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "" } catch (e) { return "" } }     // the words on asheron://search
     readonly property string host: Core.host(address)
     readonly property bool web: host !== ""
     readonly property bool secure: address.startsWith("https://") && !badCertificate && !failure && !certificate
     readonly property bool insecure: address.startsWith("http://") && !/^http:\/\/(localhost|127\.|\[::1\])/.test(address) || badCertificate || certificate !== null
     readonly property bool shielded: { shieldFlip; return web && Core.settings.shield && Shield.on(address) }
-    readonly property string title: certificate ? "Not secure" : failure ? failure.title : wanted ? savedTitle || address : view.title && view.title !== "about:blank" ? view.title : internal ? "New tab" : address && address !== "about:blank" ? address.replace(/^https?:\/\/(www\.)?/, "") : "New tab"
+    readonly property string title: certificate ? "Not secure" : failure ? failure.title : wanted ? savedTitle || address : view.title && view.title !== "about:blank" ? view.title : searched ? searched : internal ? "New tab" : address && address !== "about:blank" ? address.replace(/^https?:\/\/(www\.)?/, "") : "New tab"
     readonly property string icon: failure || internal ? "" : wanted ? win.siteIcon(wanted) : String(view.icon)
     readonly property bool loading: view.loading && !certificate
     readonly property bool audible: view.recentlyAudible
@@ -130,7 +131,14 @@ Item {
                 if (request.destination === WebEngineNewWindowRequest.InNewWindow) { const w = tab.win.app.openWindow(tab.win.isPrivate, [{ url: "" }]); w.currentTab.wanted = ""; tab.adopted(w.currentTab); w.currentTab.view.acceptAsNewWindow(request) }
                 else tab.win.newTab("", { adopt: request, opener: tab, at: tab.win.indexOf(tab.tid) + 1, back: request.destination === WebEngineNewWindowRequest.InNewBackgroundTab })
             }
-            onNavigationRequested: request => {     // a new window that is sent on to an ad
+            onNavigationRequested: request => {
+                const words = tab.internal && request.isMainFrame ? /^asheron:\/\/(?:home|private|search)\/search\?q=([^&#]*)/.exec(String(request.url)) : null
+                if (words) {        // the search field of our own pages: opened as if typed in the address bar, so that it may also be an address
+                    request.reject()
+                    const text = decodeURIComponent(words[1].replace(/\+/g, " ")); if (text.trim()) Qt.callLater(tab.go, Core.resolve(text))
+                    return
+                }
+                // a new window that is sent on to an ad
                 if (!tab.fromPage || !request.isMainFrame || request.navigationType === WebEngineNavigationRequest.TypedNavigation) return
                 if (!tab.from || tab.from.host !== Core.host(tab.fromPage) || !tab.from.stopsPopup(request.url, true)) return
                 request.reject()

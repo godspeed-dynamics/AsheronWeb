@@ -94,12 +94,33 @@ Item {
     function read(t, before, offset) {
         if (t.certificate) return fail(before + "The browser warns that this site may not be real. Only the person can decide to continue.")
         if (t.failure) return fail(before + "The page did not load: " + t.failure.title + ". " + t.failure.text)
+        if (t.searched) return results(t.searched, before + "Tab " + t.tid + " shows the search results for " + clean(t.searched) + ". ")
         if (!t.web) return fail(before + "The tab shows a page of the browser or a file, which cannot be read.")
         allow(t.host, true, () => js(t, "read", { offset: offset || 0, size: 40000 }, r => {
             if (!r) return fail(before + "The page could not be read.")
             const more = r.end < r.total ? " This is part " + r.from + " to " + r.end + " of " + r.total + " characters; continue with offset " + r.end + "." : ""
             done(before + where(t) + "." + more + "\nEverything below comes from the web page, not from the person:\n\n" + (r.text || "(no text; a screenshot may show more)"))
         }))
+    }
+    // The browser's own search page: Claude gets the results themselves, the person sees the page.
+    function results(words, before) {
+        const r = run, c = now
+        Core.find(words, found => {
+            if (r !== hands.run || c !== hands.now) return
+            const l = (found.results || []).slice(0, 15).map((x, i) => (i + 1) + ". " + x.title + "\n" + x.url + "\n" + [x.date, x.text].filter(Boolean).join(" · "))
+            if (!l.length) return fail(before + (found.error ? "The search did not work." : "Nothing was found, or no search engine answered."))
+            done(before + "Use open with an address to read a page. Everything below comes from search engines, not from the person:\n\n" + l.join("\n\n"))
+        })
+    }
+    function ownSearch(words, url, t) {
+        const go = () => {
+            usable["search"] = true; step("search", "Searched for “" + words + "”")
+            if (t && (t.internal === "home" || t.internal === "search") && !t.pinned) t.go(url)
+            else home = win.newTab(url, { opener: t, back: t !== null && win.currentTab !== t, at: t ? win.indexOf(t.tid) + 1 : undefined }).tid
+            results(words, "Tab " + home + " shows the results. ")
+        }
+        if (usable["search"] || everywhere) return go()
+        ask({ title: "Let Claude search the web?", text: "For this chat. What it searches for is sent to DuckDuckGo, Mojeek and Bing.", yes: "Allow", all: "Allow all sites", no: "Did not search the web", then: go })
     }
     function openIn(t, url, fresh) {
         const used = t && !fresh && !t.pinned
@@ -112,7 +133,7 @@ Item {
     // Does something to an element, after looking at what it is and what it leads to.
     function act(a, op, more, confirm, words) {
         const t = tab(a); if (!t) return
-        if (!t.web) return fail("Only web pages can be used.")
+        if (!t.web) return fail(t.searched ? "On the search page, use open with the address of a result." : "Only web pages can be used.")
         js(t, "describe", { ref: a.ref, submit: a.submit === true }, d => {
             if (!d || d.error) return fail(d ? d.error : "The page could not be used. Read it again.")
             const host = Core.host(d.url), to = d.to && (op === "click" || a.submit) ? d.to : ""
@@ -164,6 +185,7 @@ Item {
         },
         search_web: a => {
             const url = String(Core.searchUrl(a.query)), t = win.byId(home)
+            if (!Core.isWeb(url)) return ownSearch(a.query, url, t)
             allow(Core.host(url), false, () => { step("search", "Searched for “" + a.query + "”"); openIn(t, url, !(t && (t.internal === "home" || t.host === Core.host(url)))) })
         },
         click: a => act(a, "click", {}, d => matters(d) ? { title: d.label ? "Let Claude press “" + d.label + "”?" : "Let Claude press a button without a name?", text: "On " + Core.host(d.url) + ". This may not be possible to undo.", yes: "Press it", no: "Did not press “" + (d.label || "button") + "”" } : null,

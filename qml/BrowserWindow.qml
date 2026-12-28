@@ -116,6 +116,7 @@ ApplicationWindow {
     function showClaude() { if (Core.settings.claude) claudeOpen = true }
     function askClaude(text, words) { showClaude(); if (text) claudePanel.item.ask(text, words); else claudePanel.item.start(undefined, words) }
     function toggleClaude() { if (claudeOpen) { claudeOpen = false; contentFocus() } else askClaude() }
+    readonly property string claudeChat: claudePanel.item ? claudePanel.item.chat : ""
     function showDownloads() { downloadsPanel.open() }
     function editBookmark(url, title) { box.bookmarkPanel.edit(url, title) }
     function bookmark() { if (!currentTab || !currentTab.web || currentTab.failure || currentTab.certificate) return; const u = currentTab.address; if (!bookmarked) Store.addBookmark(u, currentTab.title); const l = Store.bookmarks.find(b => Core.resolve(b.url).toString() === Core.resolve(u).toString()); editBookmark(u, l ? l.title : currentTab.title) }

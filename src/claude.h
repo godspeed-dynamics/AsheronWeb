@@ -9,7 +9,7 @@
 
 // One conversation with Claude, for one window. The answers come from Claude Code, run unchanged with the sign-in the person
 // already has there: this browser never sees a password, key or token. All it lets Claude do are the tools in claude/tools.json,
-// which QML carries out (qml/Hands.qml). Nothing of a conversation is written to disk.
+// which QML carries out (qml/Hands.qml). Claude Code keeps nothing of a conversation; the panel saves what was said (Store::saveChat).
 class Claude : public QObject
 {
     Q_OBJECT

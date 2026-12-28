@@ -1,4 +1,5 @@
 #pragma once
+#include <QJSValue>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
@@ -7,6 +8,7 @@
 #include <QUrl>
 #include <QVariant>
 
+class Finder;
 class Pages;
 class Shield;
 class Store;
@@ -37,9 +39,13 @@ public:
     Q_INVOKABLE QString searchName() const;
     Q_INVOKABLE QString host(const QUrl &url) const;
     Q_INVOKABLE bool isWeb(const QUrl &url) const;
+    static const QString OWN_SEARCH; // the address of asheron://search
+    Q_INVOKABLE void find(const QString &words, QJSValue then); // the same search, for Claude
+    Finder *finder() const { return m_finder; }
     Q_INVOKABLE void fetchSuggestions(const QString &text);
     Q_INVOKABLE QString iconFile(const QString &host) const; // where the icon of a site is kept
     Q_INVOKABLE QString keptIcon(const QString &host) const; // its address, or empty
+    Q_INVOKABLE QString newId() const;
     void clearIcons();
     Q_INVOKABLE void copy(const QString &text) const;
 
@@ -77,6 +83,7 @@ private:
     Store *m_store;
     Shield *m_shield;
     Theme *m_theme;
+    Finder *m_finder;
     QVariantMap m_settings;
     QQuickWebEngineProfile *m_profile = nullptr;
     QPointer<QQuickWebEngineProfile> m_private;

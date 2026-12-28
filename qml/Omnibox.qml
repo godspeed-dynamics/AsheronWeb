@@ -8,7 +8,7 @@ FocusScope {
     required property var win
     readonly property var tab: win.currentTab
     readonly property bool typing: input.activeFocus
-    readonly property string address: tab ? (tab.internal === "home" ? "" : String(tab.address)) : ""
+    readonly property string address: tab ? (tab.internal === "home" ? "" : tab.searched ? tab.searched : String(tab.address)) : ""
     property string asked            // what was typed, without what was filled in
     property var found: []           // suggestions from the search engine
     property var rows: []
@@ -44,7 +44,7 @@ FocusScope {
         id: site
         x: 2; anchors.verticalCenter: parent.verticalCenter; width: Theme.px(30); height: Theme.px(26); size: 16
         readonly property bool insecure: box.tab && box.tab.insecure
-        glyph: box.typing || !box.tab || !box.address ? "search" : insecure ? "warning" : box.tab.internal ? "settings" : box.tab.secure ? "lock" : "description"
+        glyph: box.typing || !box.tab || !box.address ? "search" : insecure ? "warning" : box.tab.searched ? "search" : box.tab.internal ? "settings" : box.tab.secure ? "lock" : "description"
         ink: insecure ? Theme.accent : Theme.dim
         tip: "About this site"
         enabled: !box.typing && box.address !== ""; opacity: 1

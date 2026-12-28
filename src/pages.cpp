@@ -1,5 +1,6 @@
 #include "pages.h"
 #include "core.h"
+#include "finder.h"
 #include "nav.h"
 #include "shield.h"
 #include "store.h"
@@ -8,6 +9,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QUrlQuery>
 #include <QWebEngineUrlRequestJob>
 #include <QWebEngineUrlScheme>
@@ -46,6 +48,21 @@ void Pages::requestStarted(QWebEngineUrlRequestJob *job)
         if (!own)
             return job->fail(QWebEngineUrlRequestJob::RequestDenied);
         const QString what = path.mid(5);
+        const auto later = [job = QPointer<QWebEngineUrlRequestJob>(job)](const QVariant &answer) {
+            if (job)
+                reply(job, "application/json", QJsonDocument(QJsonArray{QJsonValue::fromVariant(answer)}).toJson(QJsonDocument::Compact));
+        };
+        if (what == u"search" && method == "GET") {
+            const QUrlQuery query(url);
+            return m_core->finder()->find(query.queryItemValue(u"q"_s, QUrl::FullyDecoded), query.queryItemValue(u"kind"_s), qBound(1, query.queryItemValue(u"page"_s).toInt(), 20), later);
+        }
+        if (what == u"picture" && method == "GET")
+            return m_core->finder()->picture(QUrlQuery(url).queryItemValue(u"u"_s, QUrl::FullyDecoded), [job = QPointer<QWebEngineUrlRequestJob>(job)](const QByteArray &type, const QByteArray &data) {
+                if (job)
+                    data.isEmpty() ? job->fail(QWebEngineUrlRequestJob::UrlNotFound) : reply(job, type, data);
+            });
+        if (what == u"searchupdate" && method == "POST")
+            return m_core->finder()->update(later);
         QVariant answer;
         if (method == "GET") {
             answer = ask(what, url);
@@ -63,8 +80,6 @@ void Pages::requestStarted(QWebEngineUrlRequestJob *job)
     }
     if (method != "GET")
         return job->fail(QWebEngineUrlRequestJob::RequestDenied);
-    if (path == u"/search" && own) // the search field of the start page
-        return job->redirect(m_core->resolve(QUrlQuery(url).queryItemValue(u"q"_s, QUrl::FullyDecoded).replace(u'+', u' ')));
     if (path == u"/theme.css")
         return reply(job, "text/css", m_core->theme()->css());
 
@@ -95,6 +110,7 @@ QVariant Pages::ask(const QString &what, const QUrl &url) const
             {u"values"_s, m_core->settings()}, {u"engines"_s, engines}, {u"downloads"_s, m_core->downloadFolder()},
             {u"permissions"_s, m_core->permissions()},
             {u"unshielded"_s, store->sites(u"unshielded"_s)}, {u"popupSites"_s, store->sites(u"popups"_s)}, {u"shieldReady"_s, m_core->shield()->ready()},
+            {u"ownSearch"_s, Core::OWN_SEARCH}, {u"searchVersion"_s, Finder::installed().left(10)}, {u"chats"_s, store->chats().size()},
             {u"import"_s, Core::importable()}, {u"isDefault"_s, m_core->isDefaultBrowser()}, {u"version"_s, Core::version()},
             {u"engine"_s, u"Qt WebEngine %1, Chromium %2 with security fixes up to %3"_s.arg(QString::fromLatin1(qWebEngineVersion()),
                 QString::fromLatin1(qWebEngineChromiumVersion()), QString::fromLatin1(qWebEngineChromiumSecurityPatchVersion()))}};
@@ -110,6 +126,8 @@ QVariant Pages::act(const QString &what, const QVariantMap &with) const
         return m_core->set(item, with[u"value"_s]) ? QVariant(true) : QVariant();
     if (what == u"forget")
         store->forget(item);
+    else if (what == u"forgetchats")
+        store->forgetChat({});
     else if (what == u"unbookmark")
         store->removeBookmark(QUrl(item));
     else if (what == u"bookmark")

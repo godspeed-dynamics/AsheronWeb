@@ -4,12 +4,12 @@ let said;
 function say(text) { said?.remove(); said = make("div", { id: "said", textContent: text }); said.setAttribute("role", "status"); document.body.append(said); const s = said; setTimeout(() => s.remove(), 3500); }
 const line = (title, about, ...controls) => make("div", { className: "set" }, make("div", {}, title, about ? make("small", { textContent: about }) : null), make("div", { className: "do" }, ...controls));
 const button = (text, onclick, main) => make("button", { textContent: text, onclick, className: main ? "main" : "" });
-const set = async (item, value) => { if (await send("set", { item, value }) === null) { say("That value cannot be used"); draw(); } };
+const set = async (item, value) => { const ok = await send("set", { item, value }) !== null; if (!ok) say("That value cannot be used"); if (!ok || item === "search") draw(); };
 const toggle = (s, key, title, about) => { const box = make("input", { type: "checkbox", className: "switch", checked: s.values[key], onchange: () => set(key, box.checked) }); box.setAttribute("aria-label", title); return line(title, about, box); };
 
 async function draw() {
   const s = await get("settings"), v = s.values, main = make("main", { id: "main" }, make("h1", { textContent: "Settings" }));
-  const part = (title, ...lines) => main.append(make("h2", { textContent: title }), ...lines);
+  const part = (title, ...lines) => main.append(make("h2", { textContent: title }), ...lines.filter(Boolean));
 
   const engine = make("select", { ariaLabel: "Search engine", onchange: () => set("search", engine.value) }, ...s.engines.map(e => make("option", { value: e.address, textContent: e.name })));
   if (!s.engines.some(e => e.address === v.search)) engine.append(make("option", { value: v.search, textContent: site(v.search) }));
@@ -18,7 +18,9 @@ async function draw() {
   part("General",
     s.isDefault ? line("AsheronWeb is your default browser", "Links from other programs open here.") : line("Default browser", "Open links from other programs in AsheronWeb.",
       button("Make default", async () => { say(await send("default") ? "AsheronWeb is now your default browser" : "The default browser could not be changed"); draw(); }, true)),
-    line("Search engine", null, engine),
+    line("Search engine", v.search === s.ownSearch ? "Asheron asks DuckDuckGo, Mojeek and Bing and shows what they find on a page of its own." : null, engine),
+    ...(v.search === s.ownSearch ? [line("Search parts", s.searchVersion ? `SearXNG of ${s.searchVersion}. Update it when results stop coming.` : "Not set up yet.", button(s.searchVersion ? "Update" : "Set up", async e => {
+      e.target.disabled = true; e.target.textContent = "Working"; say(await send("searchupdate") ? "Search is up to date" : "The update did not work. The old version stays."); draw(); }))] : []),
     line("Page for new tabs", "asheron://home is the start page with the clock.", home),
     toggle(s, "restore", "Continue where you left off", "Open the tabs of last time at start."),
     toggle(s, "homeButton", "Home button", null),
@@ -47,7 +49,9 @@ async function draw() {
   const model = make("select", { ariaLabel: "Model", onchange: () => set("claudeModel", model.value) }, ...[["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]].map(([value, textContent]) => make("option", { value, textContent })));
   model.value = v.claudeModel;
   part("Claude", toggle(s, "claude", "Claude in the browser", "A panel that answers questions about pages and can use sites for you. It asks before it uses a site. Runs on Claude Code with your own sign-in and counts towards your plan."),
-    line("Model", "Opus is the most capable, Haiku the quickest and lightest on your plan.", model));
+    line("Model", "Opus is the most capable, Haiku the quickest and lightest on your plan.", model),
+    toggle(s, "claudeKeep", "Keep chats", "Saves what you and Claude said on this PC, so you can go on later. Never in private windows."),
+    s.chats ? line("Saved chats", s.chats === 1 ? "1 chat" : `${s.chats} chats`, button("Delete all", async () => { await send("forgetchats"); say("Chats deleted"); draw(); })) : null);
 
   part("System", toggle(s, "sleepTabs", "Let unused tabs sleep", "Frees the memory of tabs you have not looked at for 20 minutes. They load again when you open them."),
     line(`AsheronWeb ${s.version}`, s.engine));

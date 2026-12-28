@@ -23,7 +23,18 @@ It runs the installed Claude Code (`claude`), unchanged and with your own sign-i
 - The browser, not Claude, enforces the rules (`qml/Hands.qml`): it asks before a site is used, and again before buttons such as Buy, Send
   and Delete. It recognises those by their words, in English and some Dutch. "Allow all sites" never covers your own network.
 - Password, code and card fields are neither read nor filled in. Pages of the browser itself and local files are out of reach.
-- Chats are not saved. Each window has its own.
+- Chats are saved on this PC (what was said, not the pages Claude read), never from private windows. Settings > Claude turns that off or
+  deletes them. A chat that is opened again goes to Claude as text; permissions for sites are asked anew.
+
+## Search
+
+`asheron://search` is the default search engine: one page for the web, images, videos and news. `search/worker.py` uses the engines of
+[SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) as a library, so nothing listens on a port. `search/get.sh` puts it in
+`~/.local/share/asheronweb-search`; `search/get.sh --latest`, or Settings > Search parts > Update, renews it when results stop coming.
+
+- DuckDuckGo leads and Mojeek adds to it. Bing serves images, videos and news, and the web only when DuckDuckGo is silent, because it
+  often gives programs junk. Google, Brave, Qwant and Startpage refuse programs; the page links to Brave and Google instead.
+- The engines see the search and this PC's internet address, but no cookies. Searches are not saved in the history.
 
 ## Where things are
 
@@ -34,6 +45,7 @@ It runs the installed Claude Code (`claude`), unchanged and with your own sign-i
 | `qml/Omnibox.qml` | Address bar |
 | `src/claude.cpp`, `claude/` | Talks to Claude Code; instructions, tools, and the script that works inside pages |
 | `qml/ClaudePanel.qml`, `qml/Hands.qml` | The panel, and what carries out Claude's actions |
+| `src/finder.cpp`, `search/`, `pages/search.*` | The search page and what is behind it |
 | `src/theme.cpp` | Reads `~/.config/quickshell/win10/Theme.qml`, `AsheronOS/prefs.json` and the pack's font |
 | `src/pages.cpp`, `pages/` | The `asheron://` pages. Only they can use `/api/`; web pages cannot open or load them |
 | `src/shield.cpp`, `shield/` | Ad blocking: EasyList and EasyPrivacy in Brave's Rust engine |

@@ -10,6 +10,11 @@ Rectangle {
     property bool sharing: true             // the page in front goes along with the next message
     property string quote                   // selected text to ask about
     property string last                    // to send again after signing in
+    property string chat                    // the saved chat this is, once something was said
+    property string earlier                 // what was said before it was opened again, for the next message
+    property bool browsing: false           // the list of saved chats is open
+    readonly property bool keeps: !win.isPrivate && Core.settings.claudeKeep
+    property var saved: []
     property string trouble                 // missing or signin
     readonly property var tab: win.currentTab
     readonly property bool page: tab !== null && tab.web && !tab.failure && !tab.certificate
@@ -21,17 +26,44 @@ Rectangle {
     function send(text) {
         text = text.trim(); if (!text || claude.working) return
         const safe = o => JSON.stringify(o).replace(/</g, "\\u003c"), share = sharing && page
-        const about = share ? { tab: tab.tid, title: tab.title.slice(0, 300), address: tab.address.replace(/#.*$/, "").slice(0, 1000) } : { tab: tab.tid, page: page ? "The person chose not to share the page in front" : tab.internal === "home" ? "The empty start page" : "Not a web page" }
+        const about = tab.searched ? { tab: tab.tid, page: "Search results", searched_for: tab.searched.slice(0, 500) } : share ? { tab: tab.tid, title: tab.title.slice(0, 300), address: tab.address.replace(/#.*$/, "").slice(0, 1000) } : { tab: tab.tid, page: page ? "The person chose not to share the page in front" : tab.internal === "home" ? "The empty start page" : "Not a web page" }
         about.today = new Date().toLocaleDateString(Qt.locale("en_US"), "dddd d MMMM yyyy")
         if (share) hands.share(tab); else hands.home = tab.tid
         if (quote) about.selected_on_page = quote
         list.append({ who: "you", body: text, html: "", glyph: quote ? "“" + quote.slice(0, 200).trim() + (quote.length > 200 ? "…" : "") + "”" : "" })
         input.forceActiveFocus()
-        last = "<browser>" + safe(about) + "</browser>\n" + text
+        last = (earlier ? "<earlier_chat>" + safe(earlier) + "</earlier_chat>\n" : "") + "<browser>" + safe(about) + "</browser>\n" + text
+        earlier = ""; browsing = false
+        if (!chat) chat = Core.newId()
+        keep()
         quote = ""; trouble = ""; input.clear(); view.stick = true
         claude.send(last)
     }
-    function fresh() { claude.reset(); hands.forget(); list.clear(); trouble = ""; quote = ""; last = ""; input.forceActiveFocus() }
+    function fresh() { claude.reset(); hands.forget(); list.clear(); trouble = ""; quote = ""; last = ""; chat = ""; earlier = ""; browsing = false; writing = false; input.forceActiveFocus() }
+    // ---- saved chats
+    function lines() { const l = []; for (let i = 0; i < list.count; i++) { const e = list.get(i); if (e.who !== "error" && e.body) l.push({ who: e.who, body: e.body, glyph: e.glyph }) } return l }
+    function keep() {
+        if (!keeps || !chat) return
+        const l = lines(), first = l.find(e => e.who === "you"); if (!first) return
+        Store.saveChat(chat, first.body.replace(/\s+/g, " ").slice(0, 120), l)
+    }
+    function open(id) {
+        const other = win.app.windows.find(w => w !== win && w.claudeChat === id)
+        if (other) { browsing = false; other.showClaude(); other.raise(); other.requestActivate(); return }
+        if (id === chat) { browsing = false; return }
+        const l = Store.chat(id); fresh()
+        for (const e of l) list.append({ who: e.who, body: e.body, html: e.who === "claude" ? shown(e.body) : "", glyph: e.glyph || "" })
+        // Newest last; when it is long, the oldest part stays behind.
+        let said = l.filter(e => e.who === "you" || e.who === "claude").map(e => (e.who === "you" ? "Person: " : "Claude: ") + (e.who === "you" && e.glyph ? e.glyph + " " : "") + e.body).join("\n\n")
+        chat = id; earlier = said.length > 60000 ? "(older part left out)\n" + said.slice(-60000) : said
+        view.stick = true
+    }
+    function remove(id) { if (id === chat) fresh(); Store.forgetChat(id) }
+    function when(s) { const d = new Date(s * 1000), days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000); return days <= 0 ? d.toLocaleTimeString(Qt.locale("en_US"), "h:mm AP") : days === 1 ? "Yesterday" : d.toLocaleDateString(Qt.locale("en_US"), days < 300 ? "MMM d" : "MMM d, yyyy") }
+    function refresh() { saved = win.isPrivate ? [] : Store.chats() }
+    Component.onCompleted: refresh()
+    Connections { target: Store; function onChatsChanged() { p.refresh() } }
+    function shown(text) { return claude.html(text).replace(/color:#[0-9a-f]{6}/g, "color:" + Theme.accent) }
     function add(who, body, glyph) { settle(); list.append({ who: who, body: body, html: "", glyph: glyph || "" }) }
     function settle() { if (render.running) { render.stop(); render.show() } writing = false }
     property bool writing: false
@@ -41,12 +73,12 @@ Rectangle {
         model: Core.settings.claudeModel
         onText: more => { if (!p.writing) { list.append({ who: "claude", body: "", html: "", glyph: "" }); p.writing = true } const i = list.count - 1; list.setProperty(i, "body", list.get(i).body + more); if (!render.running) render.start() }
         onNote: text => p.add("step", text, "more_horiz")
-        onFinished: { p.settle(); if (!p.visible) p.win.say("Claude is done") }
+        onFinished: { p.settle(); p.keep(); if (!p.visible) p.win.say("Claude is done") }
         onProblem: (kind, text) => { p.settle(); if (kind === "error") p.add("error", text, "error"); else { p.trouble = kind; if (text) p.add("error", text, "error") } }
         onSigningInChanged: if (!signingIn && p.trouble === "signin") again.start()
     }
     Timer { id: again; interval: 300; onTriggered: { if (list.count && list.get(list.count - 1).who === "error") return; p.trouble = ""; if (p.last) claude.send(p.last) } }
-    Timer { id: render; interval: 60; onTriggered: show(); function show() { const i = list.count - 1; if (i >= 0 && list.get(i).who === "claude") list.setProperty(i, "html", claude.html(list.get(i).body).replace(/color:#[0-9a-f]{6}/g, "color:" + Theme.accent)) } }
+    Timer { id: render; interval: 60; onTriggered: show(); function show() { const i = list.count - 1; if (i >= 0 && list.get(i).who === "claude") list.setProperty(i, "html", p.shown(list.get(i).body)) } }
     Hands { id: hands; win: p.win; mind: claude; onStep: (glyph, text) => p.add("step", text, glyph) }
     ListModel { id: list; dynamicRoles: false }
     onTabChanged: sharing = true
@@ -61,6 +93,7 @@ Rectangle {
                 contentItem: Item { Row { id: modelRow; anchors.centerIn: parent; Words { text: p.models[Core.settings.claudeModel]; size: 13; color: Theme.dim; anchors.verticalCenter: parent.verticalCenter } Glyph { text: "arrow_drop_down"; size: 17; color: Theme.dim } } }
             }
             Item { Layout.fillWidth: true }
+            IconButton { visible: p.saved.length > 0; glyph: "history"; tip: "Saved chats"; on: p.browsing; onClicked: p.browsing = !p.browsing }
             IconButton { glyph: "edit_square"; tip: "New chat"; enabled: list.count > 0 || claude.working; onClicked: p.fresh() }
             IconButton { glyph: "close"; tip: "Close (Ctrl+Shift+A)"; onClicked: p.win.claudeOpen = false }
             Menu2 { id: modelMenu
@@ -74,6 +107,7 @@ Rectangle {
         Flickable {
             id: view
             property bool stick: true       // stays at the newest line until the person scrolls up
+            visible: !p.browsing
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
             contentHeight: talk.implicitHeight + 28; boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: if (stick) contentY = Math.max(0, contentHeight - height)
@@ -95,6 +129,8 @@ Rectangle {
                         model: p.page ? ["Summarise this page", "Explain this page in simple words", "What should I know before I trust this page?"] : []
                         PlateButton { required property string modelData; text: modelData; onClicked: { p.sharing = true; p.send(modelData) } }
                     }
+                    Words { visible: p.saved.length > 0; text: "Go on with"; color: Theme.dim; size: 13; topPadding: 14 }
+                    Repeater { model: p.saved.slice(0, 3); SavedChat { required property var modelData; width: talk.width; chat: modelData; panel: p } }
                 }
                 Repeater {
                     model: list
@@ -147,6 +183,14 @@ Rectangle {
             }
         }
 
+        ListView {
+            visible: p.browsing; Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 10; clip: true; boundsBehavior: Flickable.StopAtBounds
+            model: p.browsing ? p.saved : []
+            header: Words { text: "Saved chats"; size: 20; font.weight: Font.DemiBold; leftPadding: 4; bottomPadding: 8 }
+            delegate: SavedChat { required property var modelData; width: ListView.view.width; chat: modelData; panel: p }
+            onCountChanged: if (p.browsing && !p.saved.length) p.browsing = false
+            ScrollBar.vertical: ScrollBar { contentItem: Rectangle { implicitWidth: 5; radius: 3; color: Theme.press } }
+        }
         Rectangle {
             Layout.fillWidth: true; Layout.margins: 10; Layout.preferredHeight: write.implicitHeight + 12
             radius: 6; color: Theme.bg; border.color: input.activeFocus ? Theme.accent : Theme.border

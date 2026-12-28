@@ -1,3 +1,4 @@
+#include "core.h"
 #include "claude.h"
 #include "nav.h"
 #include "store.h"
@@ -118,6 +119,32 @@ private slots:
         s.setSite(u"zoom"_s, u"a.test"_s, {});
         QVERIFY(s.sites(u"zoom"_s).isEmpty());
         QCOMPARE(s.session().size(), 1);
+    }
+
+    void ownSearch()
+    {
+        QCOMPARE(nav::resolve(u"c++ & rust?"_s, Core::OWN_SEARCH), QUrl(u"asheron://search/?q=c%2B%2B%20%26%20rust%3F"_s));
+        QCOMPARE(nav::resolve(u"archlinux.org"_s, Core::OWN_SEARCH), QUrl(u"https://archlinux.org"_s));
+        QVERIFY(!nav::isWeb(QUrl(Core::OWN_SEARCH)));
+    }
+
+    void savedChats()
+    {
+        QTemporaryDir dir;
+        Store s(dir.filePath(u"t.db"_s));
+        const QVariantList lines{QVariantMap{{u"who"_s, u"you"_s}, {u"body"_s, u"a'b \"c\" <d>"_s}}};
+        s.saveChat({}, u"no id"_s, lines);
+        s.saveChat(u"1"_s, u"First"_s, lines);
+        s.saveChat(u"2"_s, u"Second"_s, lines);
+        s.saveChat(u"1"_s, u"Other title"_s, lines + lines);
+        QCOMPARE(s.chats().size(), 2);
+        QCOMPARE(s.chat(u"1"_s).size(), 2);
+        QCOMPARE(s.chat(u"1"_s)[0].toMap()[u"body"_s].toString(), u"a'b \"c\" <d>"_s);
+        s.forgetChat(u"1"_s);
+        QVERIFY(s.chat(u"1"_s).isEmpty());
+        QCOMPARE(s.chats()[0].toMap()[u"title"_s].toString(), u"Second"_s);
+        s.forgetChat({});
+        QVERIFY(s.chats().isEmpty());
     }
 
     void themeFollowsTheDesktop()

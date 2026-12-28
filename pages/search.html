@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self' https: http:">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/page.css">
+<title>Search</title></head><body class="search"><main>
+<form id="search" action="/search"><input name="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search or address"></form>
+<div id="kinds" role="navigation" aria-label="Kind of result"></div>
+<div id="found" aria-live="polite"></div><button id="more" hidden>More results</button><footer id="foot"></footer></main>
+<script src="/common.js"></script><script src="/search.js"></script></body>
+</html>
