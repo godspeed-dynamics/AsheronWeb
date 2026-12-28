@@ -18,7 +18,10 @@ button.main:hover { filter: brightness(1.12); }
 input:focus { outline: none; border-color: var(--red); }
 
 /* start page */
-#field { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: .85; }
+/* The Asheron A, moved by home.js */
+#mark { position: fixed; top: 7vh; right: max(3vw, calc(50vw - 700px)); height: min(86vh, 62vw); overflow: visible; fill-rule: evenodd; }
+#mark path { fill: color-mix(in srgb, var(--ink) 11%, var(--bg)); will-change: transform; }
+#mark .red { fill: color-mix(in srgb, var(--red) 46%, var(--bg)); }
 .home main { padding-top: 12vh; }
 #clock { display: block; font-size: clamp(64px, 11vw, 128px); font-weight: 600; line-height: .95; font-variant-numeric: tabular-nums; }
 #clock small { font-size: .26em; margin-left: .3em; color: var(--red); }
@@ -96,3 +99,7 @@ input.switch:checked::after { left: 23px; background: var(--on-red); }
 @keyframes signal { to { height: 30px; } }
 @media (prefers-reduced-motion: reduce) { .signal i { animation: none; } }
 @media (max-width: 600px) { .results img { width: 96px; height: 64px; } }
+
+/* passwords */
+.always button { visibility: visible; }
+.rows code { font-size: .95em; user-select: all; }

@@ -7,12 +7,24 @@ The colours, font and calm mode come from the live AsheronOS theme and follow it
 
     ./packaging/install.sh
 
-Needs `qt6-webengine`, `cmake`, `ninja` and `rust`. Security fixes for web pages come with the `qt6-webengine` package, so keep
+Needs `qt6-webengine`, `qt6-webchannel`, `libsecret`, `cmake`, `ninja` and `rust`. Security fixes for web pages come with the `qt6-webengine` package, so keep
 the system up to date. Settings > System shows up to which Chromium version they go.
 
 ## Keys
 
 The same as in Chrome. Less known: `Ctrl+M` mutes a tab, `Alt+Enter` in the address bar opens a new tab, `?words` forces a search.
+Its own: `Ctrl+Shift+E` searches the tabs, `Ctrl+Shift+S` puts two side by side, `Ctrl+Shift+P` is picture in picture, `F9` the reader.
+
+## Passwords, translation, backup
+
+- Passwords are in the system keyring (libsecret, schema `dev.asheron.Web.Login`), not in the browser's own files. A page gets one only after
+  you choose it under the field, and only on the exact address it was saved for. Never saved in private windows or over plain http, except on
+  your own network.
+- `inject/helper.js` runs in every page in a world of its own, so the page cannot see or call it. `qml/WebTab.qml` checks where each message comes from.
+- Translation sends the text of the page to Claude (Haiku, without tools). A button appears on pages in another language; nothing is sent until you press it.
+- `inject/youtube.js` takes the ads out of YouTube's own data. When YouTube changes, this is the file to look at.
+- The daily backup is JSON in `~/Documents/AsheronWeb backups`: bookmarks, settings, open tabs. No passwords, history, cookies or chats.
+- Web apps are desktop entries `dev.asheron.Web.app*.desktop` in `~/.local/share/applications`. They share the sign-ins of the browser.
 
 ## Claude
 
@@ -28,7 +40,7 @@ It runs the installed Claude Code (`claude`), unchanged and with your own sign-i
 
 ## Search
 
-`asheron://search` is the default search engine: one page for the web, images, videos and news. `search/worker.py` uses the engines of
+Brave Search is the default. `asheron://search` is the browser's own engine, to choose in Settings: one page for the web, images, videos and news. `search/worker.py` uses the engines of
 [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) as a library, so nothing listens on a port. `search/get.sh` puts it in
 `~/.local/share/asheronweb-search`; `search/get.sh --latest`, or Settings > Search parts > Update, renews it when results stop coming.
 
@@ -48,6 +60,9 @@ It runs the installed Claude Code (`claude`), unchanged and with your own sign-i
 | `src/finder.cpp`, `search/`, `pages/search.*` | The search page and what is behind it |
 | `src/theme.cpp` | Reads `~/.config/quickshell/win10/Theme.qml`, `AsheronOS/prefs.json` and the pack's font |
 | `src/pages.cpp`, `pages/` | The `asheron://` pages. Only they can use `/api/`; web pages cannot open or load them |
+| `inject/` | Scripts for web pages. `readability.js` is Mozilla's Readability 0.6.0 (Apache-2.0), for the reader |
+| `src/vault.cpp`, `src/translator.cpp`, `src/apps.cpp`, `src/backup.cpp` | Passwords, translation, web apps, backup |
+| `qml/Mini.qml`, `qml/TabSearch.qml`, `qml/LoginPanel.qml` | Small window, tab search, logins under a field |
 | `src/shield.cpp`, `shield/` | Ad blocking: EasyList and EasyPrivacy in Brave's Rust engine |
 | `src/store.cpp` | History, bookmarks and session, in `~/.local/share/asheronweb/asheronweb.db` |
 | `legacy-webkit/` | The first version (Rust, WebKitGTK), from when this was called Carrier; not used |
@@ -58,7 +73,7 @@ Messages go to the journal when AsheronWeb is not started from a terminal.
 ## Known limits
 
 - No extensions: `setExtensionEnabled()` crashes in Qt WebEngine 6.140.1, for every extension. Worth trying again after an update.
-- No password manager and no sync. `Ctrl+P` saves a PDF; there is no print dialog.
+- No sync, and no passkeys in the password manager. Login fields inside a frame of another site are not filled in. `Ctrl+P` saves a PDF; there is no print dialog.
 - Pop-ups: a page can open one tab or window per click, and none without. Known pop-up ads are stopped even after a click, also when they
   come through a redirect in the first 10 seconds. An ad that no list knows still opens if you click for it.
-- Ads that come from the same server as the video, as on YouTube, are not blocked.
+- Ads that come from the same server as the video are not blocked, except on YouTube.

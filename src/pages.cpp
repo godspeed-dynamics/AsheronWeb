@@ -1,10 +1,13 @@
 #include "pages.h"
+#include "apps.h"
+#include "backup.h"
 #include "core.h"
 #include "finder.h"
 #include "nav.h"
 #include "shield.h"
 #include "store.h"
 #include "theme.h"
+#include "vault.h"
 #include <QBuffer>
 #include <QFile>
 #include <QJsonArray>
@@ -63,16 +66,26 @@ void Pages::requestStarted(QWebEngineUrlRequestJob *job)
             });
         if (what == u"searchupdate" && method == "POST")
             return m_core->finder()->update(later);
+        if (what == u"passwords" && method == "GET")
+            return m_core->vault()->list({}, [later](const QVariant &v) { later(QVariantMap{{u"keyring"_s, v.isValid()}, {u"list"_s, v.toList()}}); });
+        QVariantMap with;
+        if (method == "POST") {
+            if (QIODevice *device = job->requestBody())
+                if (device->isOpen() || device->open(QIODevice::ReadOnly))
+                    with = QJsonDocument::fromJson(device->read(1 << 20)).toVariant().toMap();
+            const QString origin = with[u"origin"_s].toString(), user = with[u"user"_s].toString();
+            if (what == u"passwordforget")
+                return m_core->vault()->forget(origin, user, later);
+            if (what == u"passwordshow")
+                return m_core->vault()->password(origin, user, [later](const QVariant &v) { later(v.toString()); });
+            if (what == u"passwordcopy")
+                return m_core->vault()->password(origin, user, [later, core = m_core](const QVariant &v) { core->copySecret(v.toString()); later(v.isValid()); });
+        }
         QVariant answer;
         if (method == "GET") {
             answer = ask(what, url);
         } else if (method == "POST") {
-            QByteArray body;
-            if (QIODevice *device = job->requestBody()) {
-                if (device->isOpen() || device->open(QIODevice::ReadOnly))
-                    body = device->read(1 << 20);
-            }
-            answer = act(what, QJsonDocument::fromJson(body).toVariant().toMap());
+            answer = act(what, with);
         }
         if (!answer.isValid())
             return job->fail(QWebEngineUrlRequestJob::RequestFailed);
@@ -103,14 +116,17 @@ QVariant Pages::ask(const QString &what, const QUrl &url) const
     if (what == u"bookmarks")
         return store->bookmarks();
     if (what == u"settings") {
-        QVariantList engines;
+        QVariantList engines, languages;
+        for (const auto &[name, code] : Core::languages())
+            languages << name;
         for (const auto &[name, address] : Core::searchEngines())
             engines << QVariantMap{{u"name"_s, name}, {u"address"_s, address}};
         return QVariantMap{
             {u"values"_s, m_core->settings()}, {u"engines"_s, engines}, {u"downloads"_s, m_core->downloadFolder()},
             {u"permissions"_s, m_core->permissions()},
             {u"unshielded"_s, store->sites(u"unshielded"_s)}, {u"popupSites"_s, store->sites(u"popups"_s)}, {u"shieldReady"_s, m_core->shield()->ready()},
-            {u"ownSearch"_s, Core::OWN_SEARCH}, {u"searchVersion"_s, Finder::installed().left(10)}, {u"chats"_s, store->chats().size()},
+            {u"languages"_s, languages}, {u"apps"_s, m_core->apps()->list()}, {u"backups"_s, m_core->backup()->list()}, {u"backupFolder"_s, m_core->backup()->folder()},
+            {u"neverSave"_s, store->sites(u"nopasswords"_s)}, {u"ownSearch"_s, Core::OWN_SEARCH}, {u"searchVersion"_s, Finder::installed().left(10)}, {u"chats"_s, store->chats().size()},
             {u"import"_s, Core::importable()}, {u"isDefault"_s, m_core->isDefaultBrowser()}, {u"version"_s, Core::version()},
             {u"engine"_s, u"Qt WebEngine %1, Chromium %2 with security fixes up to %3"_s.arg(QString::fromLatin1(qWebEngineVersion()),
                 QString::fromLatin1(qWebEngineChromiumVersion()), QString::fromLatin1(qWebEngineChromiumSecurityPatchVersion()))}};
@@ -151,7 +167,15 @@ QVariant Pages::act(const QString &what, const QVariantMap &with) const
     } else if (what == u"default")
         return m_core->makeDefaultBrowser();
     else if (what == u"choose")
-        emit m_core->chooseFolder();
+        emit m_core->choose(item);
+    else if (what == u"savepasswords")
+        store->setSite(u"nopasswords"_s, item, {});
+    else if (what == u"appremove")
+        return m_core->apps()->remove(item);
+    else if (what == u"backup")
+        return m_core->backup()->make(true);
+    else if (what == u"restore")
+        m_core->chosen(what, QUrl::fromLocalFile(m_core->backup()->pathOf(item)));
     else if (what == u"permission")
         m_core->resetPermission(item, with[u"type"_s].toInt());
     else if (what == u"shield")

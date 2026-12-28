@@ -25,11 +25,12 @@ async function draw() {
     toggle(s, "restore", "Continue where you left off", "Open the tabs of last time at start."),
     toggle(s, "homeButton", "Home button", null),
     toggle(s, "bookmarkBar", "Bookmarks bar", null),
-    toggle(s, "suggestions", "Search suggestions", "Sends what you type in the address bar to the search engine while you type. Works with Google and DuckDuckGo."),
+    toggle(s, "suggestions", "Search suggestions", "Sends what you type in the address bar to the search engine while you type. Works with Brave, Google and DuckDuckGo."),
     toggle(s, "forceDark", "Dark mode for every site", "Also darkens sites that have no dark look of their own. Some pages may look wrong."));
 
   part("Privacy", toggle(s, "shield", "Block ads and trackers", s.shieldReady ? "Uses EasyList and EasyPrivacy, renewed every 4 days." : "The filter lists have not been loaded yet."),
     ...s.unshielded.map(h => line(h, "Ads are allowed here", button("Block again", async () => { await send("shield", { item: h }); draw(); }))),
+    v.shield ? toggle(s, "youtube", "Take the ads out of YouTube", "YouTube changes often, so an ad may come back now and then. Works after a page is loaded again.") : null,
     toggle(s, "popups", "Block pop-ups", "Stops tabs and windows you did not click for, and known pop-up ads. You can allow them for a site when one is blocked."),
     ...s.popupSites.map(h => line(h, "Pop-ups are allowed here", button("Block again", async () => { await send("popup", { item: h }); draw(); }))),
     ...s.permissions.map(p => line(p.origin, `${PERMISSIONS[p.type] || "Permission"}: ${p.allowed ? "allowed" : "blocked"}`, button("Reset", async () => { await send("permission", { item: p.origin, type: p.type }); draw(); }))));
@@ -39,6 +40,11 @@ async function draw() {
   main.append(clear,
     line("Clear cookies", "You will be signed out of every site.", button("Clear", async () => { await send("clear", { cookies: true }); say("Cookies cleared"); })),
     line("Clear cached files", null, button("Clear", async () => { await send("clear", { cache: true }); say("Cached files cleared"); })));
+
+  part("Passwords", toggle(s, "passwords", "Save and fill in passwords", "They are kept in the keyring of this PC, which encrypts them. A site gets one only after you choose it."),
+    line("Saved passwords", null, make("a", { href: "asheron://passwords", textContent: "Show the list" })),
+    line("Bring in passwords", "From the CSV file that Chrome, Edge, Brave or Firefox can export.", button("Choose a file", () => send("choose", { item: "passwords" }))),
+    ...s.neverSave.map(o => line(site(o), "Passwords are never saved here", button("Ask again", async () => { await send("savepasswords", { item: o }); draw(); }))));
 
   part("Downloads and bookmarks", line("Download folder", s.downloads, button("Change", () => send("choose", { item: "downloads" }))),
     ...s.import.map(i => line(`Bookmarks from ${i.name}`, "Copies them once. Folders are not kept.", button("Import", async () => {
@@ -52,6 +58,19 @@ async function draw() {
     line("Model", "Opus is the most capable, Haiku the quickest and lightest on your plan.", model),
     toggle(s, "claudeKeep", "Keep chats", "Saves what you and Claude said on this PC, so you can go on later. Never in private windows."),
     s.chats ? line("Saved chats", s.chats === 1 ? "1 chat" : `${s.chats} chats`, button("Delete all", async () => { await send("forgetchats"); say("Chats deleted"); draw(); })) : null);
+
+  const to = make("select", { ariaLabel: "Translate to", onchange: () => set("translateTo", to.value) }, ...s.languages.map(l => make("option", { value: l, textContent: l })));
+  to.value = v.translateTo;
+  main.append(line("Translate pages to", "The text of the page goes to Claude, and this counts towards your plan.", to));
+
+  part("Web apps", ...(s.apps.length ? s.apps.map(a => line(a.name, site(a.url), button("Remove", async () => { await send("appremove", { item: a.id }); draw(); })))
+    : [line("No web apps yet", "Open a site and choose Add to Start menu as app in the menu.")]));
+
+  const day = t => new Date(t * 1000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ", " + time(new Date(t * 1000));
+  part("Backup", toggle(s, "backup", "Back up every day", "Bookmarks, settings and open tabs. Not passwords, history or chats. The newest ten are kept."),
+    line("Backup folder", s.backupFolder, button("Change", () => send("choose", { item: "backups" })), button("Back up now", async () => { say(await send("backup") ? "Backup made" : "The backup could not be written"); draw(); })),
+    ...s.backups.slice(0, 5).map(b => line(day(b.when), `${b.bookmarks} bookmarks, ${b.tabs} tabs`, button("Restore", () => send("restore", { item: b.file })))),
+    line("Restore from a file", "Adds the bookmarks, sets the settings and opens the tabs. Nothing of yours is removed.", button("Choose a file", () => send("choose", { item: "restore" }))));
 
   part("System", toggle(s, "sleepTabs", "Let unused tabs sleep", "Frees the memory of tabs you have not looked at for 20 minutes. They load again when you open them."),
     line(`AsheronWeb ${s.version}`, s.engine));

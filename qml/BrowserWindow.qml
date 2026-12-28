@@ -8,6 +8,9 @@ ApplicationWindow {
     id: win
     property var app
     property bool isPrivate: false
+    property url appUrl                     // of a web app; its window has no tabs or address bar
+    readonly property bool isApp: String(appUrl) !== ""
+    property real splitAt: 0.5              // where the left half ends, side by side
     readonly property var profile: isPrivate ? Core.privateProfile() : Core.profile
     property alias tabs: tabModel
     property var objects: ({})              // tid -> WebTab
@@ -25,7 +28,7 @@ ApplicationWindow {
     readonly property bool bookmarked: { Store.bookmarks; return currentTab !== null && currentTab.web && Store.isBookmarked(currentTab.address) }
 
     width: 1280; height: 860; minimumWidth: 460; minimumHeight: 320
-    title: (currentTab ? currentTab.title + " - " : "") + (isPrivate ? "AsheronWeb (Private)" : "AsheronWeb")
+    title: isApp && currentTab ? currentTab.title : (currentTab ? currentTab.title + " - " : "") + (isPrivate ? "AsheronWeb (Private)" : "AsheronWeb")
     color: Theme.bg
     palette { window: Theme.panel; windowText: Theme.fg; base: Theme.bg; text: Theme.fg; button: Theme.raised; buttonText: Theme.fg; highlight: Theme.accent; highlightedText: Theme.onAccent; mid: Theme.border; dark: Theme.border; light: Theme.press; placeholderText: Theme.dim }
     font.family: Theme.font; font.pixelSize: Theme.px(14)
@@ -39,6 +42,7 @@ ApplicationWindow {
     // how: at, pinned, title, opener, adopt (a new-window request), back (stay on this tab), front, later (load when shown)
     function newTab(url, how) {
         how = how || {}
+        if (isApp && currentTab && !how.app) { app.open(isPrivate, [url === undefined ? "asheron://home" : String(url)]); return currentTab }
         const blank = url === undefined, tid = nextId++
         const pinnedCount = countPinned()
         let at = how.at === undefined ? tabModel.count : how.at
@@ -84,7 +88,9 @@ ApplicationWindow {
         const i = indexOf(tid), t = byId(tid); if (i < 0) return
         if (t.address && t.internal !== "home") closedTabs = closedTabs.concat([{ url: t.address, title: t.title, pinned: t.pinned, at: i }]).slice(-25)
         if (tabModel.count === 1) { close(); return }
-        const wasFront = currentTab === t, opener = t.opener && indexOf(t.opener.tid) >= 0 ? t.opener.tid : -1
+        if (t.mini) app.mini.give(false, true)
+        const other = t.partner; if (other) unpair(t)
+        const wasFront = currentTab === t, opener = other ? other.tid : t.opener && indexOf(t.opener.tid) >= 0 ? t.opener.tid : -1
         if (wasFront) activate(opener >= 0 ? indexOf(opener) : i < tabModel.count - 1 ? i + 1 : i - 1)
         tabModel.remove(i)
         dropQuestions(t)
@@ -99,15 +105,25 @@ ApplicationWindow {
         for (let i = 0; i < tabModel.count; i++) { const e = tabModel.get(i); if (e.tid !== tid && !e.pinned && (which === "others" || i > at)) ids.push(e.tid) }
         activate(at); ids.forEach(closeTab)
     }
-    function reopen() { if (!closedTabs.length) return; const c = closedTabs[closedTabs.length - 1]; closedTabs = closedTabs.slice(0, -1); newTab(c.url, { at: c.at, pinned: c.pinned, front: true }) }
+    // ---- two tabs side by side
+    function pair(a, b) {
+        if (!a || !b || a === b || isApp) return
+        unpair(a); unpair(b)
+        a.leftHalf = true; b.leftHalf = false; a.partner = b; b.partner = a
+        if (currentTab !== a && currentTab !== b) activateId(a.tid); else activateId(b.tid)
+        app.saveSoon()
+    }
+    function unpair(t) { const o = t.partner; if (!o) return; t.partner = null; o.partner = null; app.saveSoon() }
+    function sideBySide() { if (currentTab.partner) unpair(currentTab); else tabSearch.start(currentTab) }
+    function reopen(which) { if (!closedTabs.length) return; const c = which || closedTabs[closedTabs.length - 1]; closedTabs = closedTabs.filter(x => x !== c); newTab(c.url, { at: c.at, pinned: c.pinned, front: true }) }
     function state() {
         const list = []; let current = 0
-        for (let i = 0; i < tabModel.count; i++) { const t = byId(tabModel.get(i).tid); if (!t || !t.address || t.address === "about:blank") continue; if (t === currentTab) current = list.length; list.push({ url: t.address, title: t.title, pinned: t.pinned }) }
+        for (let i = 0; i < tabModel.count; i++) { const t = byId(tabModel.get(i).tid); if (!t || !t.address || t.address === "about:blank") continue; if (t === currentTab) current = list.length; list.push({ url: t.address, title: t.title, pinned: t.pinned, beside: t.partner && t.leftHalf ? t.partner.address : "" }) }
         return { tabs: list, current: current }
     }
     Timer { interval: 60000; repeat: true; running: Core.settings.sleepTabs; onTriggered: { for (const k in win.objects) if (Date.now() - win.objects[k].used > 20 * 60000) win.objects[k].sleep() } }
 
-    onClosing: { leaving = true; app.closed(win) }
+    onClosing: { if (app.mini.tab && app.mini.tab.win === win) app.mini.give(false, true); leaving = true; app.closed(win) }
 
     // ---- small services for the tabs
     function siteIcon(url) { return Core.keptIcon(Core.host(url)) }
@@ -155,10 +171,21 @@ ApplicationWindow {
     // ---- layout
     header: Column {
         visible: !win.bare; height: visible ? implicitHeight : 0
-        TabStrip { win: win; width: parent.width }
-        Rectangle { width: parent.width; height: 2; color: win.isPrivate ? Theme.fg : Theme.accent }
+        Rectangle {     // a web app only shows this when it has left its own site
+            visible: win.isApp && win.currentTab !== null && win.currentTab.host !== Core.host(win.appUrl); width: parent.width; height: Theme.px(40); color: Theme.panel
+            RowLayout {
+                anchors { fill: parent; leftMargin: 5; rightMargin: 10 } spacing: 6
+                IconButton { glyph: "arrow_back"; tip: "Back (Alt+Left)"; enabled: win.currentTab !== null && win.currentTab.view.canGoBack; onClicked: win.currentTab.view.goBack() }
+                Glyph { text: win.currentTab && win.currentTab.secure ? "lock" : "warning"; size: 16; color: win.currentTab && win.currentTab.secure ? Theme.dim : Theme.accent }
+                Words { Layout.fillWidth: true; text: win.currentTab ? win.currentTab.host : "" }
+                PlateButton { text: "Open in AsheronWeb"; onClicked: win.app.open(win.isPrivate, [win.currentTab.address]) }
+                PlateButton { text: "Back to the app"; onClicked: win.currentTab.go(win.appUrl) }
+            }
+        }
+        TabStrip { visible: !win.isApp; win: win; width: parent.width }
+        Rectangle { visible: !win.isApp; width: parent.width; height: 2; color: win.isPrivate ? Theme.fg : Theme.accent }
         Rectangle {
-            width: parent.width; height: Theme.px(42); color: Theme.panel
+            visible: !win.isApp; width: parent.width; height: Theme.px(42); color: Theme.panel
             RowLayout {
                 anchors { fill: parent; leftMargin: 5; rightMargin: 5 } spacing: 2
                 IconButton { id: back; glyph: "arrow_back"; tip: "Back (Alt+Left)"; enabled: win.currentTab !== null && win.currentTab.view.canGoBack; onClicked: win.currentTab.view.goBack(); onPressAndHold: win.historyMenu(back, -1); TapHandler { acceptedButtons: Qt.RightButton; onTapped: win.historyMenu(back, -1) } }
@@ -196,10 +223,17 @@ ApplicationWindow {
                 Behavior on width { enabled: !Theme.calm; NumberAnimation { duration: 120 } }
             }
         }
-        BookmarkBar { win: win; width: parent.width; visible: !win.isPrivate && Core.settings.bookmarkBar; Rectangle { z: -1; anchors.fill: parent; color: Theme.panel } }
-        Rectangle { width: parent.width; height: 1; color: Theme.border }
+        BookmarkBar { win: win; width: parent.width; visible: !win.isPrivate && !win.isApp && Core.settings.bookmarkBar; Rectangle { z: -1; anchors.fill: parent; color: Theme.panel } }
+        Rectangle { visible: !win.isApp; width: parent.width; height: 1; color: Theme.border }
     }
-    Item { id: pages; anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: claudePanel.visible ? claudePanel.left : parent.right } }
+    Item { id: pages; anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: claudePanel.visible ? claudePanel.left : parent.right }
+        Rectangle {     // between two halves
+            visible: win.currentTab !== null && win.currentTab.partner !== null; z: 5
+            x: Math.round(pages.width * win.splitAt) - 2; width: 5; height: parent.height; color: grip.containsMouse || grip.pressed ? Theme.accent : Theme.border
+            MouseArea { id: grip; anchors { fill: parent; leftMargin: -2; rightMargin: -2 } hoverEnabled: true; cursorShape: Qt.SplitHCursor; onPositionChanged: e => { if (pressed) win.splitAt = Math.max(0.2, Math.min(0.8, mapToItem(pages, e.x, 0).x / pages.width)) } onDoubleClicked: win.splitAt = 0.5 }
+        }
+    }
+    TabSearch { id: tabSearch; win: win }
     Loader {        // stays once it was opened, so that a conversation goes on while the panel is closed
         id: claudePanel
         readonly property var owner: win
@@ -255,6 +289,26 @@ ApplicationWindow {
             }
             PlateButton { visible: stopped.tab !== null && stopped.tab.host !== ""; text: "Always allow on this site"; onClicked: { const t = stopped.tab; win.allowPopups(t.host, true); t.popups = []; win.say("Pop-ups from " + t.host + " are allowed from now on") } }
         }
+    }
+
+    Notice {
+        readonly property var offer: win.currentTab ? win.currentTab.offer : null
+        visible: offer !== null && !win.bare
+        anchors { right: pages.right; rightMargin: 18 } y: 12
+        title: offer && offer.changed ? "Update the password?" : "Save the password?"
+        text: offer ? (offer.user ? offer.user + " on " : "") + Core.host(offer.origin) + ". It is kept in the keyring of this PC." : ""
+        onClosed: win.currentTab.offer = null
+        PlateButton { main: true; text: parent.parent.parent.offer && parent.parent.parent.offer.changed ? "Update" : "Save"; onClicked: win.currentTab.keepLogin() }
+        PlateButton { text: "Never for this site"; onClicked: { Store.setSite("nopasswords", win.currentTab.offer.origin, 1); win.currentTab.offer = null } }
+    }
+    Notice {
+        readonly property var t: win.currentTab ? win.currentTab.translation : null
+        visible: t !== null && !win.bare && !(win.currentTab.offer)
+        anchors { right: pages.right; rightMargin: 18 } y: 12
+        title: !t ? "" : t.state === "busy" ? "Translating" + (t.parts ? " " + t.ready + " of " + t.parts : "") : t.state === "done" ? "Translated to " + Core.settings.translateTo : "Not translated"
+        text: !t ? "" : t.state === "failed" ? (t.problem === "missing" ? "This needs Claude Code on this PC." : t.problem === "signin" ? "Open the Claude panel and sign in first." : "Claude did not answer. Try again in a moment.") : t.state === "done" && t.more ? "The page is very long: the last part was left out." : t.state === "done" && t.problem ? "Some parts could not be translated." : "By Claude, on your plan."
+        onClosed: win.currentTab.translation.state === "done" ? win.currentTab.translation = null : win.currentTab.dropTranslation(true)
+        PlateButton { text: "Show the original"; onClicked: win.currentTab.dropTranslation(true) }
     }
 
     // find on the page
@@ -322,6 +376,7 @@ ApplicationWindow {
         Row2 { text: "History"; glyph: "history"; keys: "Ctrl+H"; onTriggered: win.openInternal("history") }
         Row2 { text: "Downloads"; glyph: "download"; keys: "Ctrl+J"; onTriggered: win.showDownloads() }
         Row2 { text: "Bookmarks"; glyph: "star"; keys: "Ctrl+Shift+O"; onTriggered: win.openInternal("bookmarks") }
+        Row2 { text: "Passwords"; glyph: "key"; onTriggered: win.openInternal("passwords") }
         Row2 { text: "Bookmarks bar"; checkable: true; checked: Core.settings.bookmarkBar; keys: "Ctrl+Shift+B"; onTriggered: Core.set("bookmarkBar", !Core.settings.bookmarkBar) }
         Line2 {}
         Item {
@@ -338,6 +393,13 @@ ApplicationWindow {
         }
         Line2 {}
         Row2 { shown: Core.settings.claude; text: "Ask Claude"; glyph: "chat"; keys: "Ctrl+Shift+A"; onTriggered: win.askClaude() }
+        Row2 { text: "Search tabs"; glyph: "tab_search"; keys: "Ctrl+Shift+E"; onTriggered: tabSearch.start() }
+        Row2 { text: win.currentTab && win.currentTab.partner ? "Stop side by side" : "Side by side"; glyph: "splitscreen_right"; keys: "Ctrl+Shift+S"; onTriggered: win.sideBySide() }
+        Row2 { text: "Picture in picture"; glyph: "picture_in_picture_alt"; keys: "Ctrl+Shift+P"; enabled: win.currentTab !== null && win.currentTab.web; onTriggered: win.miniature(win.currentTab) }
+        Row2 { text: win.currentTab && win.currentTab.reading ? "Close reader" : "Reader"; glyph: "article"; keys: "F9"; enabled: win.currentTab !== null && win.currentTab.web; onTriggered: win.currentTab.reader() }
+        Row2 { shown: Core.settings.claude; text: "Translate to " + Core.settings.translateTo; glyph: "translate"; enabled: win.currentTab !== null && win.currentTab.web; onTriggered: win.currentTab.translate() }
+        Row2 { shown: !win.isPrivate; text: "Add to Start menu as app"; glyph: "install_desktop"; enabled: win.currentTab !== null && win.currentTab.web; onTriggered: win.addApp() }
+        Line2 {}
         Row2 { text: "Find on page"; glyph: "search"; keys: "Ctrl+F"; onTriggered: find.start() }
         Row2 { text: "Save as PDF"; glyph: "picture_as_pdf"; keys: "Ctrl+P"; onTriggered: win.savePdf(win.currentTab) }
         Row2 { text: "Save page"; glyph: "save"; keys: "Ctrl+S"; onTriggered: win.currentTab.view.triggerWebAction(WebEngineView.SavePage) }
@@ -345,6 +407,25 @@ ApplicationWindow {
         Line2 {}
         Row2 { text: "Settings"; glyph: "settings"; keys: "Ctrl+,"; onTriggered: win.openInternal("settings") }
         Row2 { text: "Quit"; glyph: "logout"; keys: "Ctrl+Shift+Q"; onTriggered: win.quitAll() }
+    }
+    function miniature(t) { if (t.mini) app.mini.give(true); else app.mini.take(t) }
+    property string appAddress
+    function addApp() {
+        const t = currentTab; appAddress = t.address; appName.text = t.title.split(/ [-|–—·:] /).pop().trim().slice(0, 40) || t.host; appIcons = []
+        t.js("asheron.icons()", r => { win.appIcons = r ? JSON.parse(r) : [] }); newApp.open(); appName.forceActiveFocus(); appName.selectAll()
+    }
+    property var appIcons: []
+    Dialog {
+        id: newApp
+        anchors.centerIn: Overlay.overlay; width: Theme.px(420); modal: true; padding: 16; background: PanelBack {}
+        function keep() { if (!appName.text.trim()) return; Core.addApp(win.appAddress, appName.text.trim(), win.appIcons); close() }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Words { text: "Add to the Start menu"; size: 16; font.weight: Font.DemiBold }
+            Words { Layout.fillWidth: true; color: Theme.dim; wrapMode: Text.Wrap; text: Core.host(win.appAddress) + " opens in a window of its own, without tabs." }
+            Field { id: appName; Layout.fillWidth: true; onAccepted: newApp.keep() }
+            RowLayout { Layout.alignment: Qt.AlignRight; spacing: 8; PlateButton { text: "Cancel"; onClicked: newApp.close() } PlateButton { text: "Add"; main: true; onClicked: newApp.keep() } }
+        }
     }
     function quitAll() { app.save(); app.quitting = true; Qt.quit() }
 
@@ -387,6 +468,7 @@ ApplicationWindow {
             onObjectRemoved: (i, o) => pageMenuItem.removeItem(o)
         }
         Row2 { shown: pageMenuItem.link !== ""; text: "Open link in new tab"; glyph: "tab"; onTriggered: win.newTab(pageMenuItem.link, { at: win.indexOf(pageMenuItem.tab.tid) + 1, back: true, opener: pageMenuItem.tab }) }
+        Row2 { shown: pageMenuItem.link !== "" && !win.isApp; text: "Open link side by side"; glyph: "splitscreen_right"; onTriggered: { const t = pageMenuItem.tab; win.pair(t, win.newTab(pageMenuItem.link, { at: win.indexOf(t.tid) + 1, back: true, opener: t })) } }
         Row2 { shown: pageMenuItem.link !== ""; text: "Open link in new window"; glyph: "open_in_new"; onTriggered: win.app.openWindow(win.isPrivate, [{ url: pageMenuItem.link }]) }
         Row2 { shown: pageMenuItem.link !== "" && !win.isPrivate; text: "Open link in private window"; glyph: "visibility_off"; onTriggered: win.app.open(true, [pageMenuItem.link]) }
         Row2 { shown: pageMenuItem.link !== ""; text: "Save link as file"; glyph: "download"; onTriggered: pageMenuItem.act(WebEngineView.DownloadLinkToDisk) }
@@ -397,6 +479,7 @@ ApplicationWindow {
         Row2 { shown: pageMenuItem.image; text: "Copy image"; glyph: "content_copy"; onTriggered: pageMenuItem.act(WebEngineView.CopyImageToClipboard) }
         Row2 { shown: pageMenuItem.image; text: "Copy image address"; glyph: "link"; onTriggered: Core.copy(pageMenuItem.media) }
         Row2 { shown: pageMenuItem.film; text: "Play or pause"; glyph: "play_pause"; onTriggered: pageMenuItem.act(WebEngineView.ToggleMediaPlayPause) }
+        Row2 { shown: pageMenuItem.film; text: "Picture in picture"; glyph: "picture_in_picture_alt"; keys: "Ctrl+Shift+P"; onTriggered: win.miniature(pageMenuItem.tab) }
         Row2 { shown: pageMenuItem.film; text: "Repeat"; glyph: "repeat"; onTriggered: pageMenuItem.act(WebEngineView.ToggleMediaLoop) }
         Row2 { shown: pageMenuItem.film; text: "Save"; glyph: "download"; onTriggered: pageMenuItem.act(WebEngineView.DownloadMediaToDisk) }
         Line2 { shown: pageMenuItem.image || pageMenuItem.film }
@@ -411,6 +494,8 @@ ApplicationWindow {
         Row2 { shown: pageMenuItem.plain; text: "Forward"; glyph: "arrow_forward"; keys: "Alt+Right"; enabled: pageMenuItem.tab !== null && pageMenuItem.tab.view.canGoForward; onTriggered: pageMenuItem.act(WebEngineView.Forward) }
         Row2 { shown: pageMenuItem.plain; text: "Reload"; glyph: "refresh"; keys: "Ctrl+R"; onTriggered: pageMenuItem.tab.reload() }
         Line2 { shown: pageMenuItem.plain }
+        Row2 { shown: pageMenuItem.plain && pageMenuItem.tab !== null && pageMenuItem.tab.web; text: "Reader"; glyph: "article"; keys: "F9"; onTriggered: pageMenuItem.tab.reader() }
+        Row2 { shown: pageMenuItem.plain && Core.settings.claude && pageMenuItem.tab !== null && pageMenuItem.tab.web; text: "Translate to " + Core.settings.translateTo; glyph: "translate"; onTriggered: pageMenuItem.tab.translate() }
         Row2 { shown: pageMenuItem.plain; text: "Save page"; glyph: "save"; keys: "Ctrl+S"; onTriggered: pageMenuItem.act(WebEngineView.SavePage) }
         Row2 { shown: pageMenuItem.plain; text: "Save as PDF"; glyph: "picture_as_pdf"; keys: "Ctrl+P"; onTriggered: win.savePdf(pageMenuItem.tab) }
         Row2 { shown: pageMenuItem.plain; text: "View page source"; glyph: "code"; keys: "Ctrl+U"; onTriggered: pageMenuItem.act(WebEngineView.ViewSource) }
@@ -442,7 +527,11 @@ ApplicationWindow {
     Key { sequences: ["Ctrl+F"]; onActivated: find.start() }
     Key { sequences: ["Ctrl+G", "F3"]; onActivated: find.visible ? find.go(false) : find.start() }
     Key { sequences: ["Ctrl+Shift+G", "Shift+F3"]; onActivated: if (find.visible) find.go(true) }
-    Key { sequences: ["Ctrl+Shift+A"]; enabled: Core.settings.claude; onActivated: win.toggleClaude() }
+    Key { sequences: ["Ctrl+Shift+A"]; enabled: Core.settings.claude && !win.isApp; onActivated: win.toggleClaude() }
+    Key { sequences: ["Ctrl+Shift+E"]; onActivated: tabSearch.start() }
+    Key { sequences: ["Ctrl+Shift+S"]; onActivated: win.sideBySide() }
+    Key { sequences: ["Ctrl+Shift+P"]; onActivated: win.miniature(win.currentTab) }
+    Key { sequences: ["F9"]; onActivated: win.currentTab.reader() }
     Key { sequences: ["Ctrl+D"]; onActivated: win.bookmark() }
     Key { sequences: ["Ctrl+Shift+B"]; onActivated: Core.set("bookmarkBar", !Core.settings.bookmarkBar) }
     Key { sequences: ["Ctrl+Shift+O"]; onActivated: win.openInternal("bookmarks") }
@@ -459,5 +548,5 @@ ApplicationWindow {
     Key { sequences: ["Ctrl+M"]; onActivated: win.currentTab.view.audioMuted = !win.currentTab.view.audioMuted }
     Key { sequences: ["F11"]; onActivated: { if (win.videoFull) win.currentTab.view.fullScreenCancelled(); win.userFull = !win.userFull } }
     Key { sequences: ["Ctrl+Shift+Q"]; onActivated: win.quitAll() }
-    Key { sequences: ["Esc"]; enabled: win.videoFull || find.visible || (win.currentTab !== null && win.currentTab.loading && !box.typing); onActivated: { if (win.videoFull) win.currentTab.view.fullScreenCancelled(); else if (find.visible) find.close(); else win.currentTab.view.stop() } }
+    Key { sequences: ["Esc"]; enabled: win.videoFull || find.visible || (win.currentTab !== null && win.currentTab.reading && !box.typing) || (win.currentTab !== null && win.currentTab.loading && !box.typing); onActivated: { if (win.videoFull) win.currentTab.view.fullScreenCancelled(); else if (find.visible) find.close(); else if (win.currentTab.reading) win.currentTab.reader(); else win.currentTab.view.stop() } }
 }

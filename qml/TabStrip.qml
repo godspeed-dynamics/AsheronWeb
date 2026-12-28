@@ -61,6 +61,7 @@ Item {
                         PathLine { x: strip.slant; y: 0 }
                     }
                 }
+                Rectangle { visible: cell.tab !== null && cell.tab.beside; x: strip.slant * 0.2; anchors.bottom: parent.bottom; width: parent.width - strip.slant; height: 3; color: strip.frontFill }      // next to the one in front
                 Item {
                     anchors.fill: parent; anchors.topMargin: 4; anchors.leftMargin: strip.slant + Theme.px(6); anchors.rightMargin: strip.slant + 2
                     SiteIcon {
@@ -136,6 +137,7 @@ Item {
         Line2 {}
         Row2 { text: "Reload"; glyph: "refresh"; onTriggered: menu.tab.reload() }
         Row2 { text: "Duplicate"; glyph: "content_copy"; onTriggered: win.newTab(menu.tab.address, { at: menu.at + 1 }) }
+        Row2 { shown: menu.tab !== null && (menu.tab.partner !== null || menu.tab !== win.currentTab); text: menu.tab && menu.tab.partner ? "Stop side by side" : "Show next to the current tab"; glyph: "splitscreen_right"; onTriggered: menu.tab.partner ? win.unpair(menu.tab) : win.pair(win.currentTab, menu.tab) }
         Row2 { text: menu.tab && menu.tab.pinned ? "Unpin" : "Pin"; glyph: "keep"; onTriggered: win.pin(menu.tid, !menu.tab.pinned) }
         Row2 { text: menu.tab && menu.tab.muted ? "Unmute" : "Mute"; glyph: "volume_off"; onTriggered: menu.tab.view.audioMuted = !menu.tab.view.audioMuted }
         Line2 {}

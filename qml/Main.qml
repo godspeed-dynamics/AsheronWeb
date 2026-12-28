@@ -7,6 +7,9 @@ Item {
     id: app
     property bool startPrivate: false
     property var startWith: []
+    property string startApp: ""
+    property alias mini: mini
+    property bool begun: false              // last time's tabs are back, or were not wanted
     property var windows: []
     property var downloads: []              // newest first; DownloadItem objects
     property bool quitting: false
@@ -14,14 +17,26 @@ Item {
     Component { id: windowMaker; BrowserWindow {} }
     Component { id: downloadMaker; DownloadItem {} }
 
+    Mini { id: mini; app: app }
+
     function openWindow(isPrivate, tabs, current) {
+        if (!isPrivate) begun = true
         const w = windowMaker.createObject(null, { app: app, isPrivate: isPrivate })
         windows = windows.concat([w])
-        if (tabs && tabs.length) { for (const t of tabs) w.newTab(t.url, { pinned: t.pinned === true, title: t.title || "", later: true }); w.activate(Math.max(0, Math.min(current || 0, tabs.length - 1))) }
+        if (tabs && tabs.length) { for (const t of tabs) w.newTab(t.url, { pinned: t.pinned === true, title: t.title || "", later: true }); for (const t of tabs) if (t.beside) { const all = Object.values(w.objects), a = all.find(x => x.wanted === t.url && !x.partner), b = all.find(x => x.wanted === t.beside && x !== a && !x.partner); if (a && b) { a.leftHalf = true; a.partner = b; b.partner = a } } w.activate(Math.max(0, Math.min(current || 0, tabs.length - 1))) }
         else w.newTab(isPrivate ? "asheron://home" : Core.settings.home)
         w.show()
         return w
     }
+    function openApp(url) {
+        if (!Core.isWeb(url)) return
+        const there = windows.find(w => String(w.appUrl) === String(url)); if (there) { there.raise(); there.requestActivate(); return }
+        const w = windowMaker.createObject(null, { app: app, appUrl: url })
+        windows = windows.concat([w]); w.newTab(url, { app: true })
+        Core.dress(url); w.show(); Core.dress("")
+    }
+    // Last time's windows. Also when the browser was started for a web app or a private window only: otherwise they would be lost.
+    function begin() { if (begun) return; begun = true; for (const w of Core.settings.restore ? Store.session() : []) openWindow(false, w.tabs, w.current) }
     function closed(w) {
         const last = windows.length === 1
         if (!last || w.isPrivate) { windows = windows.filter(x => x !== w); save() }     // the last window stays in the session
@@ -49,12 +64,13 @@ Item {
             x.destroy(x.objects ? 200 : 50)
         }
     }
-    function save() { if (quitting) return; const list = windows.filter(w => !w.isPrivate).map(w => w.state()).filter(s => s.tabs.length); if (list.length) Store.saveSession(list) }
+    function save() { if (quitting) return; const list = windows.filter(w => !w.isPrivate && !w.isApp).map(w => w.state()).filter(s => s.tabs.length); if (list.length) Store.saveSession(list) }
     function saveSoon() { saver.restart() }
     Timer { id: saver; interval: 1200; onTriggered: app.save() }
 
-    function front(isPrivate) { const l = windows.filter(w => w.isPrivate === isPrivate); return l.find(w => w.active) || l[l.length - 1] || null }
+    function front(isPrivate) { const l = windows.filter(w => w.isPrivate === isPrivate && !w.isApp); return l.find(w => w.active) || l[l.length - 1] || null }
     function open(isPrivate, addresses) {
+        if (!isPrivate && !begun) { begin(); if (!addresses.length && front(false)) { front(false).raise(); front(false).requestActivate(); return } }
         let w = addresses.length ? front(isPrivate) : null
         const tabs = addresses.map(a => ({ url: Core.resolve(a) }))
         if (w) for (const t of tabs) w.newTab(t.url, { front: true })
@@ -78,17 +94,27 @@ Item {
         target: Core
         function onOpenRequested(isPrivate, addresses) { app.open(isPrivate, addresses) }
         function onNotice(text) { app.say(text) }
-        function onChooseFolder() { folders.open() }
+        function onAppRequested(url) { app.openApp(url) }
+        function onChoose(what) { const d = what === "downloads" || what === "backups" ? folders : files; d.what = what; d.open() }
+        function onRestored(list) { for (const w of list) app.openWindow(false, w.tabs, w.current) }
     }
     FolderDialog {
         id: folders
-        title: "Choose a folder for downloads"
-        onAccepted: { const path = Core.localPath(selectedFolder); if (Core.set("downloads", path)) app.say("Downloads now go to " + path) }
+        property string what
+        title: "Choose a folder for " + what
+        onAccepted: Core.chosen(what, selectedFolder)
+    }
+    FileDialog {
+        id: files
+        property string what
+        title: what === "restore" ? "Choose a backup" : "Choose the file with passwords"
+        nameFilters: what === "restore" ? ["Backups (*.json)"] : ["Passwords (*.csv)"]
+        onAccepted: Core.chosen(what, selectedFile)
     }
 
     Component.onCompleted: {
-        const before = Core.settings.restore && !startPrivate ? Store.session() : []
-        for (const w of before) openWindow(false, w.tabs, w.current)
+        if (startApp) { openApp(startApp); return }
+        if (!startPrivate) begin()
         if (!windows.length || startWith.length) open(startPrivate, startWith)
     }
 }

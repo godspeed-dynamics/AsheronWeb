@@ -1,5 +1,8 @@
 #include "core.h"
+#include "apps.h"
+#include "backup.h"
 #include "finder.h"
+#include "vault.h"
 #include "nav.h"
 #include "pages.h"
 #include "shield.h"
@@ -25,6 +28,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QMimeData>
 #include <QUrlQuery>
 #include <QUuid>
 #include <QJSEngine>
@@ -40,7 +44,7 @@ const QString Core::OWN_SEARCH = u"asheron://search/?q=%s"_s;
 static QVariantMap defaults()
 {
     return {
-        {u"search"_s, Core::OWN_SEARCH},
+        {u"search"_s, u"https://search.brave.com/search?q=%s"_s},
         {u"home"_s, u"asheron://home"_s},
         {u"restore"_s, true},        // open last time's tabs
         {u"bookmarkBar"_s, true},
@@ -48,6 +52,11 @@ static QVariantMap defaults()
         {u"suggestions"_s, false},   // send what is typed to the search engine for suggestions
         {u"shield"_s, true},
         {u"popups"_s, true},         // block windows nobody asked for
+        {u"youtube"_s, true},        // take the ads out of YouTube
+        {u"passwords"_s, true},      // offer to save and fill in logins
+        {u"translateTo"_s, QLocale::languageToString(QLocale::system().language() == QLocale::C ? QLocale::English : QLocale::system().language())},
+        {u"backup"_s, true},
+        {u"backupFolder"_s, QString()}, // empty = Documents/AsheronWeb backups
         {u"sleepTabs"_s, true},      // free the memory of tabs not used for a while
         {u"forceDark"_s, false},
         {u"claude"_s, true},         // the Claude panel
@@ -60,19 +69,21 @@ static QVariantMap defaults()
 const QList<QPair<QString, QString>> &Core::searchEngines()
 {
     static const QList<QPair<QString, QString>> list{
+        {u"Brave Search"_s, u"https://search.brave.com/search?q=%s"_s},
         {u"Asheron"_s, OWN_SEARCH},
         {u"DuckDuckGo"_s, u"https://duckduckgo.com/?q=%s"_s},
         {u"Google"_s, u"https://www.google.com/search?q=%s"_s},
         {u"Bing"_s, u"https://www.bing.com/search?q=%s"_s},
-        {u"Brave Search"_s, u"https://search.brave.com/search?q=%s"_s},
         {u"Startpage"_s, u"https://www.startpage.com/sp/search?query=%s"_s},
     };
     return list;
 }
 
 Core::Core(const Folders &folders, Store *store, Shield *shield, Theme *theme, QObject *parent)
-    : QObject(parent), m_folders(folders), m_store(store), m_shield(shield), m_theme(theme), m_finder(new Finder(folders.cache, this)), m_settings(defaults())
+    : QObject(parent), m_folders(folders), m_store(store), m_shield(shield), m_theme(theme), m_finder(new Finder(folders.cache, this)),
+      m_apps(new Apps(folders.menu, folders.data, folders.profile, this)), m_backup(nullptr), m_vault(new Vault(folders.profile, this)), m_settings(defaults())
 {
+    m_backup = new Backup(this, store, folders.backups);
     QFile file(folders.config + u"/config.json"_s);
     if (file.open(QIODevice::ReadOnly)) {
         const QVariantMap saved = QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
@@ -147,7 +158,9 @@ bool Core::set(const QString &key, const QVariant &value)
         return false;
     if (key == u"claudeModel" && !QStringList{u"opus"_s, u"sonnet"_s, u"haiku"_s}.contains(value.toString()))
         return false;
-    if (key == u"downloads" && !value.toString().isEmpty() && !QFileInfo(value.toString()).isDir())
+    if (key == u"translateTo" && std::none_of(languages().begin(), languages().end(), [&](const auto &l) { return l.first == value.toString(); }))
+        return false;
+    if ((key == u"downloads" || key == u"backupFolder") && !value.toString().isEmpty() && !QFileInfo(value.toString()).isDir())
         return false;
     if (*old == value)
         return true;
@@ -192,10 +205,11 @@ void Core::fetchSuggestions(const QString &text)
     if (!m_settings[u"suggestions"_s].toBool() || text.size() < 2 || nav::resolve(text, u"https://x.invalid/?%s"_s).host() != u"x.invalid"
         || text.contains(u"://"_s))
         return;
-    const bool google = searchName() == u"Google";
-    QUrl url(google ? u"https://suggestqueries.google.com/complete/search"_s : u"https://duckduckgo.com/ac/"_s);
+    const bool google = searchName() == u"Google", brave = searchName() == u"Brave Search";
+    QUrl url(google ? u"https://suggestqueries.google.com/complete/search"_s : brave ? u"https://search.brave.com/api/suggest"_s : u"https://duckduckgo.com/ac/"_s);
     QUrlQuery query{{u"q"_s, QString::fromLatin1(QUrl::toPercentEncoding(text))}};
-    google ? query.addQueryItem(u"client"_s, u"firefox"_s) : query.addQueryItem(u"type"_s, u"list"_s);
+    if (!brave)
+        google ? query.addQueryItem(u"client"_s, u"firefox"_s) : query.addQueryItem(u"type"_s, u"list"_s);
     url.setQuery(query);
     QNetworkRequest request(url);
     request.setTransferTimeout(3000);
@@ -210,6 +224,83 @@ void Core::fetchSuggestions(const QString &text)
                 found << v.toString();
         emit suggestions(text, found);
     });
+}
+
+const QList<QPair<QString, QString>> &Core::languages()
+{
+    static const QList<QPair<QString, QString>> list{{u"English"_s, u"en"_s}, {u"Dutch"_s, u"nl"_s}, {u"German"_s, u"de"_s}, {u"French"_s, u"fr"_s}, {u"Spanish"_s, u"es"_s},
+        {u"Italian"_s, u"it"_s}, {u"Portuguese"_s, u"pt"_s}, {u"Polish"_s, u"pl"_s}, {u"Swedish"_s, u"sv"_s}, {u"Danish"_s, u"da"_s}, {u"Turkish"_s, u"tr"_s}, {u"Ukrainian"_s, u"uk"_s},
+        {u"Russian"_s, u"ru"_s}, {u"Arabic"_s, u"ar"_s}, {u"Hindi"_s, u"hi"_s}, {u"Japanese"_s, u"ja"_s}, {u"Korean"_s, u"ko"_s}, {u"Chinese"_s, u"zh"_s}};
+    return list;
+}
+
+bool Core::foreign(const QString &code) const
+{
+    const QString own = m_settings[u"translateTo"_s].toString(), short_ = code.section(QRegularExpression(u"[-_]"_s), 0, 0).toLower();
+    return short_.size() == 2 && std::none_of(languages().begin(), languages().end(), [&](const auto &l) { return l.first == own && l.second == short_; });
+}
+
+QString Core::origin(const QUrl &url) const
+{
+    if (!url.scheme().startsWith(u"http"))
+        return {};
+    const int usual = url.scheme() == u"https" ? 443 : 80;
+    return url.scheme() + u"://"_s + url.host(QUrl::FullyEncoded) + (url.port() > 0 && url.port() != usual ? u':' + QString::number(url.port()) : QString());
+}
+
+QString Core::inject(const QString &name) const
+{
+    QFile file(u":/inject/"_s + name);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+void Core::floatMini() const
+{
+    if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
+        return;
+    QStringList rules;
+    for (const char *what : {"float on", "pin on", "move (monitor_w-window_w-24) (monitor_h-window_h-70)", "no_initial_focus on"})
+        rules << u"keyword windowrule match:class ^(dev\\.asheron\\.Web)$, match:title ^(Picture in picture)$, "_s + QString::fromLatin1(what);
+    QProcess p;
+    p.start(u"hyprctl"_s, {u"--batch"_s, rules.join(u" ; "_s)});
+    p.waitForFinished(1000);
+}
+
+void Core::dress(const QUrl &app) const { QGuiApplication::setDesktopFileName(app.isEmpty() ? u"dev.asheron.Web"_s : Apps::id(app)); }
+
+void Core::addApp(const QUrl &url, const QString &name, const QStringList &icons)
+{
+    m_apps->add(url, name, icons, [this, name](bool good) { emit notice(good ? name + u" is in the Start menu now"_s : u"The app could not be added"_s); });
+}
+
+void Core::chosen(const QString &what, const QUrl &file)
+{
+    const QString path = file.toLocalFile();
+    if (what == u"downloads" || what == u"backups") {
+        if (set(what == u"backups" ? u"backupFolder"_s : what, path))
+            emit notice((what == u"backups" ? u"Backups now go to "_s : u"Downloads now go to "_s) + path);
+    } else if (what == u"restore") {
+        bool good;
+        const QVariantList windows = m_backup->restore(path, &good);
+        emit notice(good ? u"The backup is restored"_s : u"This is not a backup of AsheronWeb"_s);
+        if (good)
+            emit restored(windows);
+    } else if (what == u"passwords") {
+        QFile f(path);
+        const QByteArray csv = f.open(QIODevice::ReadOnly) && f.size() < (16 << 20) ? f.readAll() : QByteArray();
+        m_vault->import(csv, [this](const QVariant &n) {
+            emit notice(n.toInt() < 0 ? u"There are no passwords in this file"_s : u"%1 passwords saved. Delete the file now: anyone can read it."_s.arg(n.toInt()));
+        });
+    }
+}
+
+void Core::copySecret(const QString &text) const
+{
+    auto *data = new QMimeData;
+    data->setText(text);
+    data->setData(u"x-kde-passwordManagerHint"_s, "secret");
+    QGuiApplication::clipboard()->setMimeData(data);
+    QTimer::singleShot(60000, this, [text] { if (QGuiApplication::clipboard()->text() == text) QGuiApplication::clipboard()->clear(); });
 }
 
 QString Core::newId() const { return QUuid::createUuid().toString(QUuid::WithoutBraces); }

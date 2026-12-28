@@ -122,6 +122,8 @@ FocusScope {
         anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
         IconButton { visible: box.tab !== null && Math.abs(box.tab.view.zoomFactor - 1) > 0.01; width: zoomText.implicitWidth + 14; height: Theme.px(26); tip: "Reset zoom"; onClicked: box.tab.zoom(1)
             contentItem: Words { id: zoomText; text: box.tab ? Math.round(box.tab.view.zoomFactor * 100) + "%" : ""; size: 13; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideNone } }
+        IconButton { visible: box.tab !== null && box.tab.web && Core.settings.claude && !box.tab.translation && Core.foreign(box.tab.language); width: Theme.px(30); height: Theme.px(26); size: 17; glyph: "translate"; tip: "Translate to " + Core.settings.translateTo + ", with Claude"; onClicked: box.tab.translate() }
+        IconButton { visible: box.tab !== null && (box.tab.readable || box.tab.reading); width: Theme.px(30); height: Theme.px(26); size: 17; glyph: "article"; on: box.tab !== null && box.tab.reading; tip: on ? "Close reader (F9)" : "Reader (F9)"; onClicked: box.tab.reader() }
         IconButton { visible: box.tab !== null && box.tab.popups.length > 0; width: Theme.px(30); height: Theme.px(26); size: 17; glyph: "web_asset_off"; on: true; tip: "Pop-ups blocked"; onClicked: box.tab.popupNote = !box.tab.popupNote }
         IconButton {
             readonly property bool active: box.tab !== null && box.tab.shielded

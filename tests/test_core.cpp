@@ -3,6 +3,9 @@
 #include "nav.h"
 #include "store.h"
 #include "theme.h"
+#include "translator.h"
+#include "vault.h"
+#include "apps.h"
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -119,6 +122,43 @@ private slots:
         s.setSite(u"zoom"_s, u"a.test"_s, {});
         QVERIFY(s.sites(u"zoom"_s).isEmpty());
         QCOMPARE(s.session().size(), 1);
+    }
+
+    void passwordFiles()
+    {
+        const auto l = Vault::readCsv("\xEF\xBB\xBFname,url,username,password,note\r\nx,https://a.test:8443/login?x=1,me,\"p,\"\"q\"\"\nr\",\r\ny,http://b.test/,,s3,\r\nz,android://c,me,x,\r\nn,https://d.test/,me,,\r\n");
+        QCOMPARE(l.size(), 2);
+        QCOMPARE(l[0].toMap()[u"origin"_s].toString(), u"https://a.test:8443"_s);
+        QCOMPARE(l[0].toMap()[u"password"_s].toString(), u"p,\"q\"\nr"_s);
+        QCOMPARE(l[1].toMap()[u"origin"_s].toString(), u"http://b.test"_s);
+        QVERIFY(Vault::readCsv("not a password file\n1,2").isEmpty());
+        QVERIFY(Vault::strong().size() >= 20 && Vault::strong() != Vault::strong());
+    }
+
+    void webAppEntry()
+    {
+        const QUrl url(u"https://a.test/x%20y?q=\"$(id)\"#z"_s);
+        const QString e = QString::fromUtf8(Apps::entry(url, u"A\nExec=evil"_s, u"/i.png"_s, u"/b/asheronweb"_s, {}));
+        QVERIFY(e.contains(u"\nName=A Exec=evil\n"_s));
+        QCOMPARE(e.count(u"\nExec="_s), 1);
+        QVERIFY(e.contains(u"x%%20y"_s) && e.contains(u"\\\\$(id)"_s));
+        QCOMPARE(Apps::id(url), Apps::id(QUrl(u"https://a.test/x%20y?q=\"$(id)\""_s)));
+    }
+
+    void translationParts()
+    {
+        QStringList texts;
+        for (int i = 0; i < 400; i++)
+            texts << QString(100, u'a');
+        int next = 0;
+        for (const auto &[from, count] : Translator::parts(texts)) {
+            QCOMPARE(from, next);
+            QVERIFY(count > 0 && count <= 120);
+            next += count;
+        }
+        QCOMPARE(next, 400);
+        QVERIFY(Translator::parts({}).isEmpty());
+        QCOMPARE(Translator::parts({QString(99999, u'a')}).size(), 1);
     }
 
     void ownSearch()

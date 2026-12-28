@@ -4,6 +4,8 @@
 #include "shield.h"
 #include "store.h"
 #include "theme.h"
+#include "translator.h"
+#include "vault.h"
 #include <QCommandLineParser>
 #include <QCryptographicHash>
 #include <QDir>
@@ -56,18 +58,20 @@ int main(int argc, char **argv)
     parser.addVersionOption();
     const QCommandLineOption priv(u"private"_s, u"Open a window that keeps no history or cookies."_s);
     const QCommandLineOption profile(u"profile"_s, u"Keep everything in FOLDER, apart from your usual profile."_s, u"FOLDER"_s);
-    parser.addOptions({priv, profile});
+    const QCommandLineOption web(u"app"_s, u"Open ADDRESS in a window of its own, without tabs."_s, u"ADDRESS"_s);
+    parser.addOptions({priv, profile, web});
     parser.addPositionalArgument(u"address"_s, u"Addresses, files or searches to open."_s, u"[address ...]"_s);
     parser.process(app);
 
     Folders folders;
     if (parser.isSet(profile)) {
         const QString base = QDir(parser.value(profile)).absolutePath();
-        folders = {folder(base + u"/config"_s), folder(base + u"/data"_s), folder(base + u"/cache"_s)};
+        folders = {folder(base + u"/config"_s), folder(base + u"/data"_s), folder(base + u"/cache"_s), base + u"/menu"_s, base + u"/backups"_s, base};
     } else {
         folders = {folder(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/asheronweb"_s),
                    folder(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/asheronweb"_s),
-                   folder(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/asheronweb"_s)};
+                   folder(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/asheronweb"_s),
+                   QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + u"/AsheronWeb backups"_s, {}};
     }
 
     // One process per profile: a second start hands its addresses to the first.
@@ -79,7 +83,7 @@ int main(int argc, char **argv)
         QLocalSocket other;
         other.connectToServer(name);
         if (other.waitForConnected(500)) {
-            other.write(QJsonDocument(QJsonObject{{u"private"_s, parser.isSet(priv)}, {u"open"_s, QJsonArray::fromStringList(addresses)}}).toJson(QJsonDocument::Compact));
+            other.write(QJsonDocument(QJsonObject{{u"private"_s, parser.isSet(priv)}, {u"app"_s, parser.value(web)}, {u"open"_s, QJsonArray::fromStringList(addresses)}}).toJson(QJsonDocument::Compact));
             other.waitForBytesWritten(2000);
             other.disconnectFromServer();
             return 0;
@@ -102,7 +106,10 @@ int main(int argc, char **argv)
             QObject::connect(socket, &QLocalSocket::disconnected, &core, [&core, socket] {
                 const QJsonObject o = QJsonDocument::fromJson(socket->readAll()).object();
                 socket->deleteLater();
-                emit core.openRequested(o[u"private"].toBool(), o[u"open"].toVariant().toStringList());
+                if (const QUrl app(o[u"app"].toString()); !app.isEmpty())
+                    emit core.appRequested(app);
+                else
+                    emit core.openRequested(o[u"private"].toBool(), o[u"open"].toVariant().toStringList());
             });
     });
 
@@ -110,10 +117,13 @@ int main(int argc, char **argv)
     qmlRegisterSingletonInstance("AsheronWeb.Core", 1, 0, "Store", &store);
     qmlRegisterSingletonInstance("AsheronWeb.Core", 1, 0, "Shield", &shield);
     qmlRegisterSingletonInstance("AsheronWeb.Core", 1, 0, "Core", &core);
+    Translator translator;
+    qmlRegisterSingletonInstance("AsheronWeb.Core", 1, 0, "Translator", &translator);
+    qmlRegisterSingletonInstance("AsheronWeb.Core", 1, 0, "Vault", core.vault());
     qmlRegisterType<Claude>("AsheronWeb.Core", 1, 0, "Claude");
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.setInitialProperties({{u"startPrivate"_s, parser.isSet(priv)}, {u"startWith"_s, addresses}});
+    engine.setInitialProperties({{u"startPrivate"_s, parser.isSet(priv)}, {u"startWith"_s, addresses}, {u"startApp"_s, parser.value(web)}});
     engine.loadFromModule("AsheronWeb", "Main");
     return app.exec();
 }
