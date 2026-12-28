@@ -16,18 +16,22 @@ class Claude : public QObject
     Q_PROPERTY(bool working READ working NOTIFY workingChanged)
     Q_PROPERTY(QString model MEMBER m_model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(bool signingIn READ signingIn NOTIFY signingInChanged)
+    Q_PROPERTY(QString account READ account NOTIFY accountChanged) // in, out, missing (no Claude Code), or empty: not known yet
 public:
     explicit Claude(QObject *parent = nullptr);
     ~Claude() override;
 
     bool working() const { return m_working; }
     bool signingIn() const { return m_login != nullptr; }
+    QString account() const { return m_account; }
     void setModel(const QString &model);
 
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void stop();   // ends the answer, keeps the conversation
     Q_INVOKABLE void reset();  // forgets the conversation
-    Q_INVOKABLE void signIn(); // Claude Code's own sign-in page, in a browser tab
+    Q_INVOKABLE void checkAccount(); // asks Claude Code whether somebody is signed in; who that is stays there
+    Q_INVOKABLE void signIn(bool console = false); // Claude Code's own sign-in page, in a browser tab: a Claude plan, or a Console account
+    Q_INVOKABLE void cancelSignIn();
 
     Q_INVOKABLE void answer(int call, const QString &text, bool failed = false);
     Q_INVOKABLE void answerImage(int call, const QVariant &image, const QString &text);
@@ -42,6 +46,7 @@ signals:
     void workingChanged();
     void modelChanged();
     void signingInChanged();
+    void accountChanged();
     void text(const QString &more);
     void note(const QString &text); // what Claude says it is doing, between steps
     void finished();
@@ -53,12 +58,14 @@ private:
     bool start();
     void end();
     void setWorking(bool on);
+    void setAccount(const QString &account);
     void hear(const QJsonObject &message);
     void write(const QJsonObject &message);
     void tell(const QJsonObject &message);
     void drop();
     QPointer<QProcess> m_process;
-    QPointer<QProcess> m_login;
+    QPointer<QProcess> m_login, m_check;
+    QString m_account;
     std::unique_ptr<QLocalServer> m_server;
     QPointer<QLocalSocket> m_tools;
     QHash<int, QJsonValue> m_calls; // our number -> the number of the request

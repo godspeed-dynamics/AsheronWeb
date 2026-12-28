@@ -37,7 +37,7 @@ static void leaveWithUs() { prctl(PR_SET_PDEATHSIG, SIGTERM); } // also when the
 
 Claude::Claude(QObject *parent) : QObject(parent) {}
 
-Claude::~Claude() { end(); delete m_login; }
+Claude::~Claude() { end(); delete m_login; delete m_check; }
 
 QString Claude::program()
 {
@@ -188,11 +188,52 @@ void Claude::stop()
 void Claude::reset()
 {
     end();
-    if (m_login) {
-        m_login->disconnect(this);
-        delete m_login;
-        emit signingInChanged();
-    }
+    cancelSignIn();
+}
+
+void Claude::cancelSignIn()
+{
+    if (!m_login)
+        return;
+    m_login->disconnect(this);
+    delete m_login;
+    emit signingInChanged();
+}
+
+void Claude::setAccount(const QString &account)
+{
+    if (m_account == account)
+        return;
+    m_account = account;
+    emit accountChanged();
+}
+
+void Claude::checkAccount()
+{
+    if (m_check)
+        return;
+    const QString claude = program();
+    if (claude.isEmpty())
+        return setAccount(u"missing"_s);
+    m_check = new QProcess(this);
+    connect(m_check, &QProcess::finished, this, [this] {
+        const QJsonValue in = QJsonDocument::fromJson(m_check->readAllStandardOutput())[u"loggedIn"_s];
+        m_check->deleteLater();
+        m_check = nullptr;
+        if (in.isBool()) // an older Claude Code may not know the question: then the first message shows it
+            setAccount(in.toBool() ? u"in"_s : u"out"_s);
+    });
+    connect(m_check, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && m_check) {
+            m_check->deleteLater();
+            m_check = nullptr;
+        }
+    });
+    m_check->setStandardErrorFile(QProcess::nullDevice());
+    m_check->setStandardInputFile(QProcess::nullDevice());
+    m_check->setChildProcessModifier(leaveWithUs);
+    QTimer::singleShot(20000, m_check, &QProcess::kill);
+    m_check->start(claude, {u"auth"_s, u"status"_s, u"--json"_s});
 }
 
 void Claude::drop()
@@ -219,6 +260,7 @@ void Claude::hear(const QJsonObject &m)
         }
         if (error == u"authentication_failed" || error == u"oauth_org_not_allowed") {
             end(); // it reads the new sign-in when it starts again
+            setAccount(u"out"_s);
             emit problem(u"signin"_s, {});
         }
     } else if (type == u"result") {
@@ -239,7 +281,7 @@ void Claude::hear(const QJsonObject &m)
     }
 }
 
-void Claude::signIn()
+void Claude::signIn(bool console)
 {
     if (m_login)
         return;
@@ -253,13 +295,15 @@ void Claude::signIn()
         emit signingInChanged();
         if (code != 0)
             emit problem(u"signin"_s, u"The sign-in did not finish."_s);
+        else
+            checkAccount();
     });
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(u"BROWSER"_s, QCoreApplication::applicationFilePath()); // the page opens here, not in another browser
     m_login->setProcessEnvironment(env);
     m_login->setChildProcessModifier(leaveWithUs);
     m_login->setStandardInputFile(QProcess::nullDevice());
-    m_login->start(claude, {u"auth"_s, u"login"_s});
+    m_login->start(claude, {u"auth"_s, u"login"_s, console ? u"--console"_s : u"--claudeai"_s});
     emit signingInChanged();
 }
 

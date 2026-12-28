@@ -16,6 +16,13 @@ Rectangle {
     readonly property bool keeps: !win.isPrivate && Core.settings.claudeKeep
     property var saved: []
     property string trouble                 // missing or signin
+    property bool waiting: false            // the last message was not answered because of that
+    property bool joining: false            // the person is making an account
+    function web(address) { win.newTab(address, { front: true, opener: tab }) }
+    // Before the first message: is there a sign-in? Also when the person comes back from installing or signing in elsewhere.
+    function check() { if (visible && claude.account !== "in" && !claude.signingIn) claude.checkAccount() }
+    onVisibleChanged: check()
+    Connections { target: p.win; function onActiveChanged() { if (p.win.active) p.check() } }
     readonly property var tab: win.currentTab
     readonly property bool page: tab !== null && tab.web && !tab.failure && !tab.certificate
     readonly property var models: ({ opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" })
@@ -39,7 +46,7 @@ Rectangle {
         quote = ""; trouble = ""; input.clear(); view.stick = true
         claude.send(last)
     }
-    function fresh() { claude.reset(); hands.forget(); list.clear(); trouble = ""; quote = ""; last = ""; chat = ""; earlier = ""; browsing = false; writing = false; input.forceActiveFocus() }
+    function fresh() { claude.reset(); hands.forget(); list.clear(); trouble = claude.account === "out" ? "signin" : claude.account === "missing" ? "missing" : ""; waiting = false; joining = false; quote = ""; last = ""; chat = ""; earlier = ""; browsing = false; writing = false; input.forceActiveFocus() }
     // ---- saved chats
     function lines() { const l = []; for (let i = 0; i < list.count; i++) { const e = list.get(i); if (e.who !== "error" && e.body) l.push({ who: e.who, body: e.body, glyph: e.glyph }) } return l }
     function keep() {
@@ -61,7 +68,7 @@ Rectangle {
     function remove(id) { if (id === chat) fresh(); Store.forgetChat(id) }
     function when(s) { const d = new Date(s * 1000), days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000); return days <= 0 ? d.toLocaleTimeString(Qt.locale("en_US"), "h:mm AP") : days === 1 ? "Yesterday" : d.toLocaleDateString(Qt.locale("en_US"), days < 300 ? "MMM d" : "MMM d, yyyy") }
     function refresh() { saved = win.isPrivate ? [] : Store.chats() }
-    Component.onCompleted: refresh()
+    Component.onCompleted: { refresh(); check() }
     Connections { target: Store; function onChatsChanged() { p.refresh() } }
     function shown(text) { return claude.html(text).replace(/color:#[0-9a-f]{6}/g, "color:" + Theme.accent) }
     function add(who, body, glyph) { settle(); list.append({ who: who, body: body, html: "", glyph: glyph || "" }) }
@@ -74,10 +81,14 @@ Rectangle {
         onText: more => { if (!p.writing) { list.append({ who: "claude", body: "", html: "", glyph: "" }); p.writing = true } const i = list.count - 1; list.setProperty(i, "body", list.get(i).body + more); if (!render.running) render.start() }
         onNote: text => p.add("step", text, "more_horiz")
         onFinished: { p.settle(); p.keep(); if (!p.visible) p.win.say("Claude is done") }
-        onProblem: (kind, text) => { p.settle(); if (kind === "error") p.add("error", text, "error"); else { p.trouble = kind; if (text) p.add("error", text, "error") } }
-        onSigningInChanged: if (!signingIn && p.trouble === "signin") again.start()
+        onProblem: (kind, text) => { p.settle(); if (kind === "error") p.add("error", text, "error"); else { p.trouble = kind; p.waiting = p.last !== "" && (p.waiting || list.count > 0 && list.get(list.count - 1).who === "you"); if (text) p.add("error", text, "error") } }
+        onAccountChanged: {
+            if (account === "out") p.trouble = "signin"
+            else if (account === "missing") p.trouble = "missing"
+            else if (account === "in") { p.joining = false; p.trouble = ""; if (p.waiting) again.start(); else if (p.visible) input.forceActiveFocus() }
+        }
     }
-    Timer { id: again; interval: 300; onTriggered: { if (list.count && list.get(list.count - 1).who === "error") return; p.trouble = ""; if (p.last) claude.send(p.last) } }
+    Timer { id: again; interval: 300; onTriggered: { p.waiting = false; if (p.last) claude.send(p.last) } }
     Timer { id: render; interval: 60; onTriggered: show(); function show() { const i = list.count - 1; if (i >= 0 && list.get(i).who === "claude") list.setProperty(i, "html", p.shown(list.get(i).body)) } }
     Hands { id: hands; win: p.win; mind: claude; onStep: (glyph, text) => p.add("step", text, glyph) }
     ListModel { id: list; dynamicRoles: false }
@@ -174,11 +185,23 @@ Rectangle {
                             PlateButton { visible: hands.question !== null && hands.question.all !== ""; text: hands.question ? hands.question.all : ""; onClicked: { hands.reply("all"); input.forceActiveFocus() } }
                             PlateButton { text: "No"; onClicked: { hands.reply("no"); input.forceActiveFocus() } } } }
                 }
-                Column {        // Claude Code is missing or signed out
+                Column {        // Claude Code is missing or signed out. Everybody uses their own account; signing in happens on Claude's own page.
+                    id: door
+                    readonly property bool missing: p.trouble === "missing"
                     visible: p.trouble !== ""; width: parent.width; spacing: 10
-                    Words { width: parent.width; size: 18; font.weight: Font.DemiBold; wrapMode: Text.Wrap; text: p.trouble === "missing" ? "Claude Code is not installed" : claude.signingIn ? "Finish signing in" : "Sign in to Claude" }
-                    Words { width: parent.width; color: Theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; lineHeight: 1.25; text: p.trouble === "missing" ? "This panel runs on Claude Code. Install it, sign in once, and ask again." : claude.signingIn ? "Claude's sign-in page is open in a browser tab. Your question is sent when you are done." : "You sign in on Claude's own page. AsheronWeb does not see your password." }
-                    PlateButton { visible: !claude.signingIn; main: true; text: p.trouble === "missing" ? "How to install" : "Sign in"; onClicked: p.trouble === "missing" ? p.win.newTab("https://code.claude.com/docs/en/setup", { front: true }) : claude.signIn() }
+                    Words { width: parent.width; size: 20; font.weight: Font.DemiBold; wrapMode: Text.Wrap; elide: Text.ElideNone; text: claude.signingIn ? "Finish signing in" : p.joining ? "Create your account" : door.missing ? "Install Claude Code first" : "Sign in to Claude" }
+                    Words { width: parent.width; color: Theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; lineHeight: 1.25; bottomPadding: 4
+                        text: claude.signingIn ? "Claude's sign-in page is open in a browser tab." + (p.waiting ? " Your question is sent when you are done." : " Come back here when you are done.")
+                            : p.joining ? "1. Make the account on Claude's own page, in the tab that just opened.\n2. Choose a paid plan there. The free plan does not work in this panel.\n3. Come back here and " + (door.missing ? "install Claude Code." : "sign in.")
+                            : door.missing ? "This panel runs on Claude Code, a free program from Anthropic. Install it and come back: the panel notices by itself."
+                            : "Use your own Claude account. You sign in on Claude's own page, so AsheronWeb never sees your password.\n\nYou need a paid Claude plan, or a Console account where you pay for what you use." }
+                    PlateButton { visible: claude.signingIn; text: "Cancel"; onClicked: claude.cancelSignIn() }
+                    PlateButton { visible: !claude.signingIn && !door.missing; main: true; text: "Sign in"; onClicked: claude.signIn() }
+                    PlateButton { visible: !claude.signingIn && door.missing; main: true; text: "How to install"; onClicked: p.web("https://code.claude.com/docs/en/setup") }
+                    PlateButton { visible: !claude.signingIn && !p.joining; text: "Create a Claude account"; onClicked: { p.joining = true; p.web("https://claude.ai/login") } }
+                    PlateButton { visible: !claude.signingIn && p.joining; text: "Compare the plans"; onClicked: p.web("https://claude.com/pricing") }
+                    PlateButton { visible: !claude.signingIn && !p.joining && !door.missing; text: "Sign in with a Console account"; onClicked: claude.signIn(true) }
+                    PlateButton { visible: !claude.signingIn && p.joining; text: "Back"; onClicked: p.joining = false }
                 }
             }
         }

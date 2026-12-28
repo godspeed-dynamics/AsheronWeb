@@ -54,7 +54,7 @@ async function draw() {
 
   const model = make("select", { ariaLabel: "Model", onchange: () => set("claudeModel", model.value) }, ...[["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]].map(([value, textContent]) => make("option", { value, textContent })));
   model.value = v.claudeModel;
-  part("Claude", toggle(s, "claude", "Claude in the browser", "A panel that answers questions about pages and can use sites for you. It asks before it uses a site. Runs on Claude Code with your own sign-in and counts towards your plan."),
+  part("Claude", toggle(s, "claude", "Claude in the browser", "A panel that answers questions about pages and can use sites for you. It asks before it uses a site. Runs on Claude Code with your own sign-in and counts towards your plan. AsheronWeb is not made by Anthropic."),
     line("Model", "Opus is the most capable, Haiku the quickest and lightest on your plan.", model),
     toggle(s, "claudeKeep", "Keep chats", "Saves what you and Claude said on this PC, so you can go on later. Never in private windows."),
     s.chats ? line("Saved chats", s.chats === 1 ? "1 chat" : `${s.chats} chats`, button("Delete all", async () => { await send("forgetchats"); say("Chats deleted"); draw(); })) : null);

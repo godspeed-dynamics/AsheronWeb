@@ -1,13 +1,21 @@
 # AsheronWeb
 
 A web browser for AsheronOS. Qt WebEngine (Chromium) draws the pages; everything around them is written here, in C++ and QML.
-The colours, font and calm mode come from the live AsheronOS theme and follow it while it changes.
+The colours, font and calm mode come from the live AsheronOS theme and follow it while it changes. Without AsheronOS it has a black and red
+look of its own. Made for and tried on Arch Linux with Hyprland.
+
+It can have Claude in a side panel. That runs Claude Code, which you install yourself, and everybody signs in with their own Claude account.
+AsheronWeb is not made, endorsed or supported by Anthropic. The browser works without Claude too.
 
 ## Install
 
+On Arch Linux:
+
+    sudo pacman -S --needed base-devel git cmake ninja rust qt6-webengine qt6-webchannel libsecret ttf-material-symbols-variable uv
     ./packaging/install.sh
 
-Needs `qt6-webengine`, `qt6-webchannel`, `libsecret`, `cmake`, `ninja` and `rust`. Security fixes for web pages come with the `qt6-webengine` package, so keep
+It is built on your PC and installed in `~/.local`, for you alone. Saving passwords also needs a running keyring, such as `gnome-keyring` or KWallet.
+Security fixes for web pages come with the `qt6-webengine` package, so keep
 the system up to date. Settings > System shows up to which Chromium version they go.
 
 ## Keys
@@ -30,6 +38,10 @@ Its own: `Ctrl+Shift+E` searches the tabs, `Ctrl+Shift+S` puts two side by side,
 
 `Ctrl+Shift+A` opens the Claude panel. Also: "Ask Claude" in the address bar's list, and in the menu on selected text.
 It runs the installed Claude Code (`claude`), unchanged and with your own sign-in, so it counts towards your plan. Settings > Claude turns it off.
+
+The first time, the panel helps you [install Claude Code](https://code.claude.com/docs/en/setup), sign in, or create a Claude account. Claude Code
+needs a paid Claude plan, or a Console account where you pay for what you use; the free plan does not include it. Signing in happens on Claude's
+own page. The sign-in is kept by Claude Code on your PC: AsheronWeb holds no account, password or key, and none come with it.
 
 - Claude only has the tools in `claude/tools.json`: no files, no commands. Its Claude Code settings, plugins and memory are not loaded.
 - The browser, not Claude, enforces the rules (`qml/Hands.qml`): it asks before a site is used, and again before buttons such as Buy, Send

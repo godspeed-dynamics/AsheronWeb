@@ -306,9 +306,10 @@ ApplicationWindow {
         visible: t !== null && !win.bare && !(win.currentTab.offer)
         anchors { right: pages.right; rightMargin: 18 } y: 12
         title: !t ? "" : t.state === "busy" ? "Translating" + (t.parts ? " " + t.ready + " of " + t.parts : "") : t.state === "done" ? "Translated to " + Core.settings.translateTo : "Not translated"
-        text: !t ? "" : t.state === "failed" ? (t.problem === "missing" ? "This needs Claude Code on this PC." : t.problem === "signin" ? "Open the Claude panel and sign in first." : "Claude did not answer. Try again in a moment.") : t.state === "done" && t.more ? "The page is very long: the last part was left out." : t.state === "done" && t.problem ? "Some parts could not be translated." : "By Claude, on your plan."
+        text: !t ? "" : t.state === "failed" ? (t.problem === "missing" ? "This needs Claude Code on this PC." : t.problem === "signin" ? "Sign in to Claude first, with your own account." : "Claude did not answer. Try again in a moment.") : t.state === "done" && t.more ? "The page is very long: the last part was left out." : t.state === "done" && t.problem ? "Some parts could not be translated." : "By Claude, on your plan."
         onClosed: win.currentTab.translation.state === "done" ? win.currentTab.translation = null : win.currentTab.dropTranslation(true)
-        PlateButton { text: "Show the original"; onClicked: win.currentTab.dropTranslation(true) }
+        PlateButton { visible: parent.parent.parent.t !== null && (parent.parent.parent.t.problem === "signin" || parent.parent.parent.t.problem === "missing"); main: true; text: "Set up Claude"; onClicked: { win.currentTab.dropTranslation(true); win.askClaude() } }
+        PlateButton { visible: parent.parent.parent.t !== null && parent.parent.parent.t.state !== "failed"; text: "Show the original"; onClicked: win.currentTab.dropTranslation(true) }
     }
 
     // find on the page

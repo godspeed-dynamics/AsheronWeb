@@ -2,6 +2,8 @@
 # Builds AsheronWeb and installs it for this user, without sudo. Run it again after every change.
 set -e
 cd "$(dirname "$0")/.."
+for program in cmake ninja cargo pkg-config; do command -v $program >/dev/null || { echo "This needs $program. The README has the list of packages." >&2; exit 1; }; done
+fc-list 2>/dev/null | grep -q "Material Symbols Rounded" || echo "The font Material Symbols is missing, so buttons will show words instead of icons: sudo pacman -S ttf-material-symbols-variable" >&2
 cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" >/dev/null
 cmake --build build
 cmake --install build >/dev/null
