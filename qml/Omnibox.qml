@@ -30,7 +30,7 @@ FocusScope {
         if (fill) list.unshift({ glyph: "language", title: fill, sub: "Open this address", url: Core.resolve(fill) })
         if (!win.isPrivate) for (const t of found) if (t !== text) list.push({ glyph: "search", title: t, sub: "", url: Core.searchUrl(t) })
         for (const l of Store.suggest(text, 6)) if (list.length < 9) list.push({ glyph: Store.isBookmarked(l.url) ? "star" : "history", title: l.title || pretty(l.url), sub: pretty(l.url), url: l.url })
-        if (search && Core.settings.claude) list.splice(Math.min(1, list.length), 0, { glyph: "chat", title: text, sub: "Ask Claude", url: "", ask: true })
+        if (search && Core.settings.claude) list.splice(Math.min(1, list.length), 0, { glyph: "chat", title: text, sub: "Ask AI", url: "", ask: true })
         rows = list
     }
     function pick(row, newTab) { if (row.ask) { const t = row.title; win.contentFocus(); win.askClaude(t, "") } else go(row.url, newTab) }

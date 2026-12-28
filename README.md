@@ -34,10 +34,10 @@ Its own: `Ctrl+Shift+E` searches the tabs, `Ctrl+Shift+S` puts two side by side,
 - The daily backup is JSON in `~/Documents/AsheronWeb backups`: bookmarks, settings, open tabs. No passwords, history, cookies or chats.
 - Web apps are desktop entries `dev.asheron.Web.app*.desktop` in `~/.local/share/applications`. They share the sign-ins of the browser.
 
-## Claude
+## Ask AI
 
-`Ctrl+Shift+A` opens the Claude panel. Also: "Ask Claude" in the address bar's list, and in the menu on selected text.
-It runs the installed Claude Code (`claude`), unchanged and with your own sign-in, so it counts towards your plan. Settings > Claude turns it off.
+`Ctrl+Shift+A` opens the AI panel. Also: "Ask AI" in the address bar's list, and in the menu on selected text.
+It runs the installed Claude Code (`claude`), unchanged and with your own sign-in, so it counts towards your plan. Settings > Ask AI turns it off.
 
 The first time, the panel helps you [install Claude Code](https://code.claude.com/docs/en/setup), sign in, or create a Claude account. Claude Code
 needs a paid Claude plan, or a Console account where you pay for what you use; the free plan does not include it. Signing in happens on Claude's
@@ -47,7 +47,7 @@ own page. The sign-in is kept by Claude Code on your PC: AsheronWeb holds no acc
 - The browser, not Claude, enforces the rules (`qml/Hands.qml`): it asks before a site is used, and again before buttons such as Buy, Send
   and Delete. It recognises those by their words, in English and some Dutch. "Allow all sites" never covers your own network.
 - Password, code and card fields are neither read nor filled in. Pages of the browser itself and local files are out of reach.
-- Chats are saved on this PC (what was said, not the pages Claude read), never from private windows. Settings > Claude turns that off or
+- Chats are saved on this PC (what was said, not the pages Claude read), never from private windows. Settings > Ask AI turns that off or
   deletes them. A chat that is opened again goes to Claude as text; permissions for sites are asked anew.
 
 ## Search
@@ -89,3 +89,9 @@ Messages go to the journal when AsheronWeb is not started from a terminal.
 - Pop-ups: a page can open one tab or window per click, and none without. Known pop-up ads are stopped even after a click, also when they
   come through a redirect in the first 10 seconds. An ad that no list knows still opens if you click for it.
 - Ads that come from the same server as the video are not blocked, except on YouTube.
+
+## Licence
+
+Copyright (C) 2026 godspeed-dynamics. AsheronWeb is free software under the [GNU Affero General Public License, version 3](LICENSE), without any
+warranty. `inject/readability.js` is Mozilla's, under the Apache License 2.0; its notice is in the file. Claude Code and SearXNG are separate
+programs with terms of their own, and are not in this repository. Claude is a trademark of Anthropic.

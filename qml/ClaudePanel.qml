@@ -80,7 +80,7 @@ Rectangle {
         model: Core.settings.claudeModel
         onText: more => { if (!p.writing) { list.append({ who: "claude", body: "", html: "", glyph: "" }); p.writing = true } const i = list.count - 1; list.setProperty(i, "body", list.get(i).body + more); if (!render.running) render.start() }
         onNote: text => p.add("step", text, "more_horiz")
-        onFinished: { p.settle(); p.keep(); if (!p.visible) p.win.say("Claude is done") }
+        onFinished: { p.settle(); p.keep(); if (!p.visible) p.win.say("The answer is ready") }
         onProblem: (kind, text) => { p.settle(); if (kind === "error") p.add("error", text, "error"); else { p.trouble = kind; p.waiting = p.last !== "" && (p.waiting || list.count > 0 && list.get(list.count - 1).who === "you"); if (text) p.add("error", text, "error") } }
         onAccountChanged: {
             if (account === "out") p.trouble = "signin"
@@ -98,7 +98,7 @@ Rectangle {
         anchors { fill: parent; leftMargin: 1 } spacing: 0
         RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: Theme.px(42); Layout.leftMargin: 14; Layout.rightMargin: 5; spacing: 2
-            Words { text: "Claude"; size: 15; font.weight: Font.DemiBold }
+            Words { text: "Ask AI"; size: 15; font.weight: Font.DemiBold }
             IconButton {
                 id: modelButton; implicitWidth: modelRow.implicitWidth + 16; Layout.leftMargin: 4; tip: "Model"; onClicked: modelMenu.popup(modelButton, 0, height + 4)
                 contentItem: Item { Row { id: modelRow; anchors.centerIn: parent; Words { text: p.models[Core.settings.claudeModel]; size: 13; color: Theme.dim; anchors.verticalCenter: parent.verticalCenter } Glyph { text: "arrow_drop_down"; size: 17; color: Theme.dim } } }
@@ -235,7 +235,7 @@ Rectangle {
                             id: input
                             wrapMode: TextArea.Wrap; textFormat: TextEdit.PlainText; background: null; padding: 6; selectByMouse: true
                             font.family: Theme.font; font.pixelSize: Theme.px(15); color: Theme.fg; placeholderTextColor: Theme.dim; selectionColor: Theme.accent; selectedTextColor: Theme.onAccent
-                            placeholderText: "Ask Claude"
+                            placeholderText: "Ask AI"
                             Accessible.name: "Message to Claude"
                             Keys.onPressed: e => {
                                 if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) { p.send(text); e.accepted = true }

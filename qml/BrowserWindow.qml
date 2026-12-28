@@ -203,7 +203,7 @@ ApplicationWindow {
                 PlateButton {
                     id: claudeButton
                     readonly property bool roomy: win.width >= Theme.px(720)      // a narrow window keeps the picture only
-                    visible: Core.settings.claude; main: win.claudeOpen; text: "Ask Claude"; Layout.rightMargin: 2
+                    visible: Core.settings.claude; main: win.claudeOpen; text: "Ask AI"; Layout.rightMargin: 2
                     implicitWidth: implicitContentWidth + leftPadding + rightPadding; leftPadding: Theme.px(10); rightPadding: leftPadding
                     onClicked: win.toggleClaude()
                     contentItem: Row {
@@ -211,7 +211,7 @@ ApplicationWindow {
                         Glyph { height: parent.height; size: 17; text: "chat"; color: claudeButton.main ? Theme.onAccent : Theme.fg }
                         Words { visible: claudeButton.roomy; height: parent.height; text: claudeButton.text; elide: Text.ElideNone; color: claudeButton.main ? Theme.onAccent : Theme.fg }
                     }
-                    Tip { text: "Ask Claude (Ctrl+Shift+A)"; shown: claudeButton.hovered && !win.claudeOpen }
+                    Tip { text: "Ask AI (Ctrl+Shift+A)"; shown: claudeButton.hovered && !win.claudeOpen }
                 }
                 Words { visible: win.isPrivate; text: "Private"; color: Theme.dim; Layout.leftMargin: 4 }
                 IconButton { id: menuButton; glyph: "more_vert"; tip: "Menu"; onClicked: mainMenu.popup(menuButton, menuButton.width - mainMenu.width, menuButton.height + 6) }
@@ -393,7 +393,7 @@ ApplicationWindow {
             }
         }
         Line2 {}
-        Row2 { shown: Core.settings.claude; text: "Ask Claude"; glyph: "chat"; keys: "Ctrl+Shift+A"; onTriggered: win.askClaude() }
+        Row2 { shown: Core.settings.claude; text: "Ask AI"; glyph: "chat"; keys: "Ctrl+Shift+A"; onTriggered: win.askClaude() }
         Row2 { text: "Search tabs"; glyph: "tab_search"; keys: "Ctrl+Shift+E"; onTriggered: tabSearch.start() }
         Row2 { text: win.currentTab && win.currentTab.partner ? "Stop side by side" : "Side by side"; glyph: "splitscreen_right"; keys: "Ctrl+Shift+S"; onTriggered: win.sideBySide() }
         Row2 { text: "Picture in picture"; glyph: "picture_in_picture_alt"; keys: "Ctrl+Shift+P"; enabled: win.currentTab !== null && win.currentTab.web; onTriggered: win.miniature(win.currentTab) }
@@ -490,7 +490,7 @@ ApplicationWindow {
         Row2 { shown: pageMenuItem.editable; text: "Paste"; glyph: "content_paste"; keys: "Ctrl+V"; enabled: pageMenuItem.flags & ContextMenuRequest.CanPaste; onTriggered: pageMenuItem.act(WebEngineView.Paste) }
         Row2 { shown: pageMenuItem.editable; text: "Select all"; keys: "Ctrl+A"; onTriggered: pageMenuItem.act(WebEngineView.SelectAll) }
         Row2 { shown: pageMenuItem.words !== ""; text: "Search " + Core.searchName() + " for “" + pageMenuItem.words.trim().slice(0, 24) + (pageMenuItem.words.trim().length > 24 ? "…" : "") + "”"; glyph: "search"; onTriggered: win.newTab(Core.searchUrl(pageMenuItem.words.trim()), { front: true, at: win.indexOf(pageMenuItem.tab.tid) + 1, opener: pageMenuItem.tab }) }
-        Row2 { shown: Core.settings.claude && pageMenuItem.words !== "" && pageMenuItem.tab !== null && pageMenuItem.tab.web; text: "Ask Claude about this"; glyph: "chat"; onTriggered: win.askClaude("", pageMenuItem.words.trim()) }
+        Row2 { shown: Core.settings.claude && pageMenuItem.words !== "" && pageMenuItem.tab !== null && pageMenuItem.tab.web; text: "Ask AI about this"; glyph: "chat"; onTriggered: win.askClaude("", pageMenuItem.words.trim()) }
         Row2 { shown: pageMenuItem.plain; text: "Back"; glyph: "arrow_back"; keys: "Alt+Left"; enabled: pageMenuItem.tab !== null && pageMenuItem.tab.view.canGoBack; onTriggered: pageMenuItem.act(WebEngineView.Back) }
         Row2 { shown: pageMenuItem.plain; text: "Forward"; glyph: "arrow_forward"; keys: "Alt+Right"; enabled: pageMenuItem.tab !== null && pageMenuItem.tab.view.canGoForward; onTriggered: pageMenuItem.act(WebEngineView.Forward) }
         Row2 { shown: pageMenuItem.plain; text: "Reload"; glyph: "refresh"; keys: "Ctrl+R"; onTriggered: pageMenuItem.tab.reload() }
