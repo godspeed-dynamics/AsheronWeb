@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Carrier
+GenericName=Web Browser
+Comment=Browse the web
+Exec=carrier %U
+Icon=dev.carrier.Browser
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Actions=private;
+
+[Desktop Action private]
+Name=New private window
+Exec=carrier --private

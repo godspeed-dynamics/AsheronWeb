@@ -1,0 +1,59 @@
+"use strict";
+const PERMISSIONS = ["", "Microphone", "Camera", "Camera and microphone", "Screen", "Screen and sound", "Pointer lock", "Notifications", "Location", "Clipboard", "Installed fonts"];
+let said;
+function say(text) { said?.remove(); said = make("div", { id: "said", textContent: text }); said.setAttribute("role", "status"); document.body.append(said); const s = said; setTimeout(() => s.remove(), 3500); }
+const line = (title, about, ...controls) => make("div", { className: "set" }, make("div", {}, title, about ? make("small", { textContent: about }) : null), make("div", { className: "do" }, ...controls));
+const button = (text, onclick, main) => make("button", { textContent: text, onclick, className: main ? "main" : "" });
+const set = async (item, value) => { if (await send("set", { item, value }) === null) { say("That value cannot be used"); draw(); } };
+const toggle = (s, key, title, about) => { const box = make("input", { type: "checkbox", className: "switch", checked: s.values[key], onchange: () => set(key, box.checked) }); box.setAttribute("aria-label", title); return line(title, about, box); };
+
+async function draw() {
+  const s = await get("settings"), v = s.values, main = make("main", { id: "main" }, make("h1", { textContent: "Settings" }));
+  const part = (title, ...lines) => main.append(make("h2", { textContent: title }), ...lines);
+
+  const engine = make("select", { ariaLabel: "Search engine", onchange: () => set("search", engine.value) }, ...s.engines.map(e => make("option", { value: e.address, textContent: e.name })));
+  if (!s.engines.some(e => e.address === v.search)) engine.append(make("option", { value: v.search, textContent: site(v.search) }));
+  engine.value = v.search;
+  const home = make("input", { type: "text", value: v.home, ariaLabel: "Start page", onchange: () => set("home", home.value.trim() || "asheron://home") });
+  part("General",
+    s.isDefault ? line("AsheronWeb is your default browser", "Links from other programs open here.") : line("Default browser", "Open links from other programs in AsheronWeb.",
+      button("Make default", async () => { say(await send("default") ? "AsheronWeb is now your default browser" : "The default browser could not be changed"); draw(); }, true)),
+    line("Search engine", null, engine),
+    line("Page for new tabs", "asheron://home is the start page with the clock.", home),
+    toggle(s, "restore", "Continue where you left off", "Open the tabs of last time at start."),
+    toggle(s, "homeButton", "Home button", null),
+    toggle(s, "bookmarkBar", "Bookmarks bar", null),
+    toggle(s, "suggestions", "Search suggestions", "Sends what you type in the address bar to the search engine while you type. Works with Google and DuckDuckGo."),
+    toggle(s, "forceDark", "Dark mode for every site", "Also darkens sites that have no dark look of their own. Some pages may look wrong."));
+
+  part("Privacy", toggle(s, "shield", "Block ads and trackers", s.shieldReady ? "Uses EasyList and EasyPrivacy, renewed every 4 days." : "The filter lists have not been loaded yet."),
+    ...s.unshielded.map(h => line(h, "Ads are allowed here", button("Block again", async () => { await send("shield", { item: h }); draw(); }))),
+    toggle(s, "popups", "Block pop-ups", "Stops tabs and windows you did not click for, and known pop-up ads. You can allow them for a site when one is blocked."),
+    ...s.popupSites.map(h => line(h, "Pop-ups are allowed here", button("Block again", async () => { await send("popup", { item: h }); draw(); }))),
+    ...s.permissions.map(p => line(p.origin, `${PERMISSIONS[p.type] || "Permission"}: ${p.allowed ? "allowed" : "blocked"}`, button("Reset", async () => { await send("permission", { item: p.origin, type: p.type }); draw(); }))));
+  const span = make("select", { ariaLabel: "How much history" }, ...[["Last hour", 3600], ["Last day", 86400], ["Last week", 604800], ["All history", 0]].map(([t, n]) => make("option", { value: n, textContent: t })));
+  const clear = line("Clear history", null, span, button("Clear", async () => { await send("clear", { history: true, seconds: +span.value }); say("History cleared"); }));
+  clear.id = "clear";
+  main.append(clear,
+    line("Clear cookies", "You will be signed out of every site.", button("Clear", async () => { await send("clear", { cookies: true }); say("Cookies cleared"); })),
+    line("Clear cached files", null, button("Clear", async () => { await send("clear", { cache: true }); say("Cached files cleared"); })));
+
+  part("Downloads and bookmarks", line("Download folder", s.downloads, button("Change", () => send("choose", { item: "downloads" }))),
+    ...s.import.map(i => line(`Bookmarks from ${i.name}`, "Copies them once. Folders are not kept.", button("Import", async () => {
+      const n = await send("import", { item: i.file });
+      say(n === null || n < 0 ? "The bookmarks could not be read" : n === 1 ? "1 bookmark added" : `${n} bookmarks added`);
+    }))));
+
+  const model = make("select", { ariaLabel: "Model", onchange: () => set("claudeModel", model.value) }, ...[["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]].map(([value, textContent]) => make("option", { value, textContent })));
+  model.value = v.claudeModel;
+  part("Claude", toggle(s, "claude", "Claude in the browser", "A panel that answers questions about pages and can use sites for you. It asks before it uses a site. Runs on Claude Code with your own sign-in and counts towards your plan."),
+    line("Model", "Opus is the most capable, Haiku the quickest and lightest on your plan.", model));
+
+  part("System", toggle(s, "sleepTabs", "Let unused tabs sleep", "Frees the memory of tabs you have not looked at for 20 minutes. They load again when you open them."),
+    line(`AsheronWeb ${s.version}`, s.engine));
+  const y = scrollY;
+  $("main").replaceWith(main);
+  scrollTo(0, y);
+}
+draw().then(() => { if (location.hash === "#clear") $("clear").scrollIntoView({ block: "center" }); });
+addEventListener("focus", draw);

@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=AsheronWeb
+GenericName=Web Browser
+Comment=Browse the web
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/asheronweb %U
+Icon=dev.asheron.Web
+StartupWMClass=dev.asheron.Web
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;application/pdf;x-scheme-handler/http;x-scheme-handler/https;
+Actions=window;private;
+
+[Desktop Action window]
+Name=New window
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/asheronweb asheron://home
+
+[Desktop Action private]
+Name=New private window
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/asheronweb --private

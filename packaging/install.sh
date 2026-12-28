@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds AsheronWeb and installs it for this user, without sudo. Run it again after every change.
+set -e
+cd "$(dirname "$0")/.."
+cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" >/dev/null
+cmake --build build
+cmake --install build >/dev/null
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+echo "Installed. Start it from the Start menu, or with: asheronweb"

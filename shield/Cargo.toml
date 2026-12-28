@@ -1,0 +1,18 @@
+[package]
+name = "asheronweb-shield"
+version = "0.2.0"
+edition = "2024"
+description = "Ad and tracker blocking for AsheronWeb, as a small C library around Brave's adblock crate"
+
+[lib]
+name = "asheronweb_shield"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Without "single-thread": the engine is built on a worker thread and used on the main one.
+adblock = { version = "0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+strip = "debuginfo"
